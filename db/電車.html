@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101827" />
+  <meta name="description" content="Three.js 3D Train Driving Simulator with Dual Canvas and DOM Performance Settings" />
+  <meta property="og:title" content="3D電車運転シミュレーター（2枚Canvas + 性能設定）" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://kakaomames.github.io/rei/logo.png" />
+  <link rel="icon" href="https://kakaomames.github.io/rei/logo.png" />
+  <title>3D電車運転シミュレーター（2枚Canvas + 性能設定）</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d131f;
+      font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", monospace;
+      color: #f8fafc;
+    }
+
+    /* 1枚目: 電車や背景などの3Dシミュレーション範囲 (z-index: 0) */
+    #canvas-3d {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      display: block;
+    }
+
+    /* 2枚目: メーターや停止位置などの2D UI描画範囲 (z-index: 10) */
+    #canvas-ui {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      display: block;
+      pointer-events: none;
+    }
+
+    /* 操作ボタン群（2D UIレイヤー上） */
+    #drive-controls {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: none;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.85);
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      backdrop-filter: blur(6px);
+    }
+
+    #top-quick-settings {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 20;
+      display: none;
+      gap: 8px;
+    }
+
+    button, select, input[type="range"] {
+      font-family: inherit;
+    }
+
+    .btn {
+      padding: 9px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      color: #ffffff;
+      background: #2563eb;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    .btn:hover { background: #3b82f6; }
+    .btn:active { transform: scale(0.97); }
+    .btn-secondary { background: #334155; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-brake { background: #dc2626; }
+    .btn-brake:hover { background: #ef4444; }
+    .btn-neutral { background: #0f766e; }
+    .btn-neutral:hover { background: #14b8a6; }
+
+    /* 初期オーバーレイ：「始める」＆「設定」 */
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      background: radial-gradient(circle at top, rgba(30, 58, 138, 0.55), rgba(9, 13, 22, 0.92));
+    }
+
+    .title-card {
+      text-align: center;
+      padding: 24px 32px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+    }
+
+    .title-card h1 {
+      font-size: 24px;
+      margin-bottom: 8px;
+    }
+
+    .title-card p {
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+
+    .start-actions {
+      display: flex;
+      gap: 14px;
+    }
+
+    .btn-large {
+      padding: 14px 28px;
+      font-size: 17px;
+      border-radius: 12px;
+    }
+
+    /* 設定モーダル（DOM操作で表示・反映） */
+    #settings-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(2, 6, 23, 0.75);
+      padding: 16px;
+    }
+
+    #settings-modal.open {
+      display: flex;
+    }
+
+    .settings-panel {
+      width: 100%;
+      max-width: 460px;
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .settings-panel h2 {
+      font-size: 18px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      padding-bottom: 10px;
+    }
+
+    .setting-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 14px;
+    }
+
+    .setting-header {
+      display: flex;
+      justify-content: space-between;
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+
+    select {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #475569;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 4px;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D描画キャンバス (z-index: 0) -->
+  <canvas id="canvas-3d"></canvas>
+
+  <!-- 2D UI描画キャンバス (z-index: 10) -->
+  <canvas id="canvas-ui"></canvas>
+
+  <!-- プレイ中クイック設定ボタン -->
+  <div id="top-quick-settings">
+    <button id="btn-open-settings-ingame" class="btn btn-secondary">⚙ 設定</button>
+    <button id="btn-reset-sim" class="btn btn-secondary">↻ リセット</button>
+  </div>
+
+  <!-- 運転操作ボタン -->
+  <div id="drive-controls">
+    <button id="btn-accel" class="btn">力行 (W / ↑)</button>
+    <button id="btn-neutral" class="btn btn-neutral">惰行 (S / ↓)</button>
+    <button id="btn-brake" class="btn btn-brake">ブレーキ (B / Space)</button>
+  </div>
+
+  <!-- 起動時オーバーレイ：「始める」＆「設定」 -->
+  <div id="start-overlay">
+    <div class="title-card">
+      <h1>🚆 3D電車運転シミュレーター（隊員ビルド）</h1>
+      <p>Canvas 3D (z-index:0) + Canvas 2D UI (z-index:10) / 性能テストロガー搭載</p>
+    </div>
+    <div class="start-actions">
+      <button id="btn-start" class="btn btn-large">▶ 始める</button>
+      <button id="btn-open-settings-start" class="btn btn-secondary btn-large">⚙ 設定</button>
+    </div>
+  </div>
+
+  <!-- 性能＆描画設定モーダル -->
+  <div id="settings-modal" aria-hidden="true">
+    <div class="settings-panel">
+      <h2>⚙ 性能・描画設定</h2>
+
+      <div class="setting-row">
+        <div class="setting-header">
+          <label for="opt-max-fps">最高FPS制限</label>
+          <span id="val-max-fps">60 FPS</span>
+        </div>
+        <select id="opt-max-fps">
+          <option value="30">30 FPS</option>
+          <option value="60" selected>60 FPS</option>
+          <option value="120">120 FPS</option>
+          <option value="0">無制限 (0)</option>
+        </select>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-header">
+          <label for="opt-quality">画質設定（PixelRatio / シャドウ・霧）</label>
+          <span id="val-quality">中 (Standard)</span>
+        </div>
+        <select id="opt-quality">
+          <option value="low">低画質 (軽量・高FPS優先)</option>
+          <option value="medium" selected>中画質 (標準)</option>
+          <option value="high">高画質 (精細・負荷高め)</option>
+        </select>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-header">
+          <label for="opt-render-dist">描画距離（カメラFar・フォグ）</label>
+          <span id="val-render-dist">450 m</span>
+        </div>
+        <input id="opt-render-dist" type="range" min="150" max="900" step="50" value="450" />
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-header">
+          <label for="opt-sim-dist">演算距離（物理・沿線オブジェクト更新範囲）</label>
+          <span id="val-sim-dist">300 m</span>
+        </div>
+        <input id="opt-sim-dist" type="range" min="100" max="800" step="50" value="300" />
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-close-settings" class="btn btn-secondary">閉じる</button>
+        <button id="btn-apply-settings" class="btn">設定を適用</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    // --- 状態変化ロガー ---
+    const logger = {
+      prev: {},
+      lastSecTime: performance.now(),
+      lastFrameTime: performance.now(),
+      frames: 0,
+      fps: 0,
+      frameMs: 0,
+      uiDrawMs: 0,
+
+      logIfChanged(key, nextVal, prefix = "") {
+        if (this.prev[key] !== nextVal) {
+          const oldVal = this.prev[key];
+          this.prev[key] = nextVal;
+          console.log(`${prefix}[${key}] ${oldVal === undefined ? "(INIT)" : oldVal} -> ${nextVal}`);
+        }
+      },
+
+      updatePerf(now, renderer, simCount) {
+        const dtMs = now - this.lastFrameTime;
+        this.lastFrameTime = now;
+        this.frameMs = dtMs;
+
+        if (dtMs > 33.3) {
+          console.warn(`[PERF-SPIKE] フレーム時間悪化: ${dtMs.toFixed(2)} ms | 演算対象: ${simCount} | DrawCalls: ${renderer.info.render.calls}`);
+        }
+
+        this.frames++;
+        const elapsed = now - this.lastSecTime;
+        if (elapsed >= 1000) {
+          this.fps = Math.round((this.frames * 1000) / elapsed);
+          this.frames = 0;
+          this.lastSecTime = now;
+          this.logIfChanged("FPS", this.fps, "[PERF] ");
+          this.logIfChanged("DRAW_CALLS", renderer.info.render.calls, "[RENDER] ");
+          this.logIfChanged("ACTIVE_SIM_ITEMS", simCount, "[SIM] ");
+        }
+      }
+    };
+
+    // --- 設定状態（DOM操作で変更） ---
+    const settings = {
+      maxFps: 60,          // 30, 60, 120, 0(無制限)
+      quality: "medium",   // "low" | "medium" | "high"
+      renderDist: 450,     // m
+      simDist: 300         // m
+    };
+
+    // --- 運転＆ゲーム状態 ---
+    const gameState = {
+      started: false,
+      notch: "N",        // "P" | "N" | "B"
+      speedKmh: 0,
+      distanceM: 0,
+      targetM: 500
+    };
+
+    // --- DOM要素参照 ---
+    const canvas3d = document.getElementById("canvas-3d");
+    const canvasUi = document.getElementById("canvas-ui");
+    const ctxUi = canvasUi.getContext("2d");
+
+    const startOverlay = document.getElementById("start-overlay");
+    const settingsModal = document.getElementById("settings-modal");
+    const driveControls = document.getElementById("drive-controls");
+    const topQuickSettings = document.getElementById("top-quick-settings");
+
+    const optMaxFps = document.getElementById("opt-max-fps");
+    const optQuality = document.getElementById("opt-quality");
+    const optRenderDist = document.getElementById("opt-render-dist");
+    const optSimDist = document.getElementById("opt-sim-dist");
+
+    const valMaxFps = document.getElementById("val-max-fps");
+    const valQuality = document.getElementById("val-quality");
+    const valRenderDist = document.getElementById("val-render-dist");
+    const valSimDist = document.getElementById("val-sim-dist");
+
+    // --- Three.js 3Dシーン (z-index: 0) ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x7dd3fc);
+    const fog = new THREE.Fog(0x7dd3fc, 60, settings.renderDist);
+    scene.fog = fog;
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, settings.renderDist + 100);
+    camera.position.set(0, 3.8, 5);
+
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true, powerPreference: "high-performance" });
+    document.body.appendChild(renderer.domElement);
+
+    const sunLight = new THREE.DirectionalLight(0xffffff, 1.5);
+    sunLight.position.set(25, 60, 30);
+    scene.add(sunLight);
+    scene.add(new THREE.AmbientLight(0x94a3b8, 0.85));
+
+    // 地面とレール
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(400, 1600),
+      new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.9 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, 0, -600);
+    scene.add(ground);
+
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75, roughness: 0.25 });
+    for (const offsetX of [-0.72, 0.72]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 1600), railMat);
+      rail.position.set(offsetX, 0.07, -600);
+      scene.add(rail);
+    }
+
+    // 沿線オブジェクト群（演算距離・描画距離のテスト対象）
+    const sceneryItems = [];
+    const sleeperGeo = new THREE.BoxGeometry(2.3, 0.12, 0.35);
+    const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x4b3621 });
+    const poleGeo = new THREE.BoxGeometry(0.25, 6.5, 0.25);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b });
+    const bldgGeo = new THREE.BoxGeometry(11, 15, 11);
+    const bldgMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0 });
+
+    for (let z = 0; z >= -1100; z -= 2.5) {
+      const sleeper = new THREE.Mesh(sleeperGeo, sleeperMat);
+      sleeper.position.set(0, 0.02, z);
+      sleeper.userData.zPos = z;
+      sleeper.userData.kind = "sleeper";
+      scene.add(sleeper);
+      sceneryItems.push(sleeper);
+
+      if (Math.abs(Math.round(z)) % 45 === 0) {
+        const pole = new THREE.Mesh(poleGeo, poleMat);
+        pole.position.set(-2.7, 3.25, z);
+        pole.userData.zPos = z;
+        pole.userData.kind = "pole";
+        scene.add(pole);
+        sceneryItems.push(pole);
+      }
+
+      if (Math.abs(Math.round(z)) % 65 === 0) {
+        const leftB = new THREE.Mesh(bldgGeo, bldgMat);
+        leftB.position.set(-16, 7.5, z);
+        leftB.userData.zPos = z;
+        leftB.userData.kind = "building";
+        scene.add(leftB);
+        sceneryItems.push(leftB);
+
+        const rightB = new THREE.Mesh(bldgGeo, bldgMat);
+        rightB.position.set(16, 7.5, z - 25);
+        rightB.userData.zPos = z - 25;
+        rightB.userData.kind = "building";
+        scene.add(rightB);
+        sceneryItems.push(rightB);
+      }
+    }
+
+    // 停止目標看板（500m先）
+    const stopSign = new THREE.Mesh(
+      new THREE.BoxGeometry(4.5, 3.2, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0xef4444 })
+    );
+    stopSign.position.set(0, 1.6, -gameState.targetM);
+    scene.add(stopSign);
+
+    // 電車グループ（カメラ追従）
+    const trainGroup = new THREE.Group();
+    trainGroup.add(camera);
+    scene.add(trainGroup);
+
+    // --- リサイズ＆画質・距離反映 ---
+    function applySettingsToRenderer() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+
+      canvasUi.width = w;
+      canvasUi.height = h;
+
+      let ratioCap = 1.5;
+      let label = "中 (Standard)";
+      if (settings.quality === "low") {
+        ratioCap = 0.85;
+        label = "低 (Low)";
+      } else if (settings.quality === "high") {
+        ratioCap = Math.min(window.devicePixelRatio || 1, 2.5);
+        label = "高 (High)";
+      } else {
+        ratioCap = Math.min(window.devicePixelRatio || 1, 1.5);
+      }
+
+      renderer.setPixelRatio(ratioCap);
+      renderer.setSize(w, h, false);
+
+      camera.aspect = w / h;
+      camera.far = settings.renderDist + 120;
+      camera.updateProjectionMatrix();
+
+      fog.far = settings.renderDist;
+      fog.near = Math.max(20, settings.renderDist * 0.22);
+
+      valMaxFps.textContent = settings.maxFps === 0 ? "無制限 (0)" : `${settings.maxFps} FPS`;
+      valQuality.textContent = label;
+      valRenderDist.textContent = `${settings.renderDist} m`;
+      valSimDist.textContent = `${settings.simDist} m`;
+
+      logger.logIfChanged("MAX_FPS", settings.maxFps, "[SETTING] ");
+      logger.logIfChanged("QUALITY", settings.quality, "[SETTING] ");
+      logger.logIfChanged("RENDER_DIST", settings.renderDist, "[SETTING] ");
+      logger.logIfChanged("SIM_DIST", settings.simDist, "[SETTING] ");
+    }
+
+    // --- DOMイベント：始める・設定・運転操作 ---
+    function startSimulation() {
+      gameState.started = true;
+      startOverlay.style.display = "none";
+      driveControls.style.display = "flex";
+      topQuickSettings.style.display = "flex";
+      logger.logIfChanged("GAME_STATE", "RUNNING", "[DOM] ");
+    }
+
+    function resetSimulation() {
+      gameState.speedKmh = 0;
+      gameState.distanceM = 0;
+      gameState.notch = "N";
+      trainGroup.position.z = 0;
+      logger.logIfChanged("SIM_RESET", Date.now() % 10000, "[DOM] ");
+    }
+
+    function openSettings() {
+      optMaxFps.value = String(settings.maxFps);
+      optQuality.value = settings.quality;
+      optRenderDist.value = String(settings.renderDist);
+      optSimDist.value = String(settings.simDist);
+      settingsModal.classList.add("open");
+      settingsModal.setAttribute("aria-hidden", "false");
+      logger.logIfChanged("MODAL", "OPEN", "[DOM] ");
+    }
+
+    function closeSettings() {
+      settingsModal.classList.remove("open");
+      settingsModal.setAttribute("aria-hidden", "true");
+      logger.logIfChanged("MODAL", "CLOSED", "[DOM] ");
+    }
+
+    function applySettingsFromForm() {
+      settings.maxFps = Number(optMaxFps.value);
+      settings.quality = optQuality.value;
+      settings.renderDist = Number(optRenderDist.value);
+      settings.simDist = Number(optSimDist.value);
+      applySettingsToRenderer();
+      closeSettings();
+    }
+
+    optMaxFps.addEventListener("input", () => {
+      const v = Number(optMaxFps.value);
+      valMaxFps.textContent = v === 0 ? "無制限 (0)" : `${v} FPS`;
+    });
+    optQuality.addEventListener("input", () => {
+      const map = { low: "低 (Low)", medium: "中 (Standard)", high: "高 (High)" };
+      valQuality.textContent = map[optQuality.value] || optQuality.value;
+    });
+    optRenderDist.addEventListener("input", () => {
+      valRenderDist.textContent = `${optRenderDist.value} m`;
+    });
+    optSimDist.addEventListener("input", () => {
+      valSimDist.textContent = `${optSimDist.value} m`;
+    });
+
+    document.getElementById("btn-start").addEventListener("click", startSimulation);
+    document.getElementById("btn-reset-sim").addEventListener("click", resetSimulation);
+    document.getElementById("btn-open-settings-start").addEventListener("click", openSettings);
+    document.getElementById("btn-open-settings-ingame").addEventListener("click", openSettings);
+    document.getElementById("btn-close-settings").addEventListener("click", closeSettings);
+    document.getElementById("btn-apply-settings").addEventListener("click", applySettingsFromForm);
+
+    function setNotch(nextNotch) {
+      gameState.notch = nextNotch;
+      logger.logIfChanged("NOTCH", nextNotch, "[DRIVE] ");
+    }
+
+    document.getElementById("btn-accel").addEventListener("click", () => setNotch("P"));
+    document.getElementById("btn-neutral").addEventListener("click", () => setNotch("N"));
+    document.getElementById("btn-brake").addEventListener("click", () => setNotch("B"));
+
+    window.addEventListener("keydown", (e) => {
+      if (!gameState.started) return;
+      if (e.key === "w" || e.key === "W" || e.key === "ArrowUp") setNotch("P");
+      else if (e.key === "s" || e.key === "S" || e.key === "ArrowDown") setNotch("N");
+      else if (e.key === "b" || e.key === "B" || e.key === " ") setNotch("B");
+    });
+
+    window.addEventListener("resize", applySettingsToRenderer);
+
+    // --- 2D Canvas UI描画 (z-index: 10) ---
+    function draw2dUi(activeSimCount) {
+      const uiStart = performance.now();
+      const w = canvasUi.width;
+      const h = canvasUi.height;
+      ctxUi.clearRect(0, 0, w, h);
+
+      if (!gameState.started) {
+        logger.uiDrawMs = performance.now() - uiStart;
+        return;
+      }
+
+      // 左上ステータスパネル
+      ctxUi.fillStyle = "rgba(15, 23, 42, 0.78)";
+      ctxUi.strokeStyle = "rgba(148, 163, 184, 0.35)";
+      ctxUi.lineWidth = 1;
+      ctxUi.beginPath();
+      ctxUi.roundRect(14, 14, 290, 152, 10);
+      ctxUi.fill();
+      ctxUi.stroke();
+
+      const remainM = Math.max(0, gameState.targetM - gameState.distanceM);
+      ctxUi.fillStyle = "#f8fafc";
+      ctxUi.font = "bold 20px monospace";
+      ctxUi.fillText(`速度: ${gameState.speedKmh.toFixed(1)} km/h`, 26, 44);
+
+      ctxUi.font = "14px monospace";
+      ctxUi.fillStyle = "#38bdf8";
+      ctxUi.fillText(`ノッチ: ${gameState.notch} | 残距離: ${remainM.toFixed(1)} m`, 26, 70);
+
+      ctxUi.fillStyle = "#cbd5e1";
+      ctxUi.fillText(`FPS: ${logger.fps} (制限:${settings.maxFps === 0 ? "無制限" : settings.maxFps}) | ${logger.frameMs.toFixed(1)}ms`, 26, 96);
+      ctxUi.fillText(`描画距離: ${settings.renderDist}m | 演算距離: ${settings.simDist}m`, 26, 118);
+      ctxUi.fillText(`演算対象数: ${activeSimCount} | 画質: ${settings.quality}`, 26, 140);
+
+      // 速度ゲージバー
+      const barX = 26;
+      const barY = 148;
+      const barW = 260;
+      const barH = 8;
+      ctxUi.fillStyle = "#334155";
+      ctxUi.fillRect(barX, barY, barW, barH);
+      const ratio = Math.min(1, gameState.speedKmh / 120);
+      ctxUi.fillStyle = gameState.notch === "B" ? "#ef4444" : "#22c55e";
+      ctxUi.fillRect(barX, barY, barW * ratio, barH);
+
+      logger.uiDrawMs = performance.now() - uiStart;
+    }
+
+    // --- メインループ ---
+    applySettingsToRenderer();
+    let prevAnimNow = performance.now();
+    let lastAcceptedFrame = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+
+      // 最高FPS制限チェック
+      if (settings.maxFps > 0) {
+        const minIntervalMs = 1000 / settings.maxFps;
+        if (now - lastAcceptedFrame < minIntervalMs - 0.5) {
+          return;
+        }
+      }
+      lastAcceptedFrame = now;
+
+      const dtSec = Math.min((now - prevAnimNow) / 1000, 0.1);
+      prevAnimNow = now;
+
+      let activeSimCount = 0;
+
+      if (gameState.started) {
+        if (gameState.notch === "P") {
+          gameState.speedKmh = Math.min(120, gameState.speedKmh + 15 * dtSec);
+        } else if (gameState.notch === "B") {
+          gameState.speedKmh = Math.max(0, gameState.speedKmh - 24 * dtSec);
+        } else {
+          gameState.speedKmh = Math.max(0, gameState.speedKmh - 0.7 * dtSec);
+        }
+
+        gameState.distanceM += (gameState.speedKmh / 3.6) * dtSec;
+        trainGroup.position.z = -gameState.distanceM;
+        camera.lookAt(0, 2.2, -gameState.distanceM - 35);
+
+        const speedBucket = Math.floor(gameState.speedKmh / 5) * 5;
+        logger.logIfChanged("SPEED_5KMH", speedBucket, "[DRIVE] ");
+      }
+
+      // 演算距離・描画距離の反映
+      const trainZ = trainGroup.position.z;
+      for (let i = 0; i < sceneryItems.length; i++) {
+        const item = sceneryItems[i];
+        const distAhead = item.userData.zPos - trainZ; // 前方は負、後ろは正
+        const absDist = Math.abs(distAhead);
+
+        // 演算距離内のオブジェクトだけ状態更新（例：架線柱の微振動や位置同期）
+        if (absDist <= settings.simDist && distAhead <= 30) {
+          activeSimCount++;
+          if (item.userData.kind === "pole") {
+            item.rotation.z = Math.sin(now * 0.004 + i) * (gameState.speedKmh * 0.00008);
+          }
+        }
+
+        // 描画距離外のオブジェクトは非表示にして描画負荷を削減
+        item.visible = distAhead <= 40 && absDist <= settings.renderDist;
+      }
+
+      renderer.render(scene, camera);
+      logger.updatePerf(now, renderer, activeSimCount);
+      draw2dUi(activeSimCount);
+    }
+
+    console.log("[SYSTEM] 2枚Canvas (3D:z-index=0, UI:z-index=10) + 性能設定シミュレーター起動！");
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
