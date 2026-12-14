@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#090d16" />
-  <meta name="description" content="Three.js 3D Train Driving Simulator with Vertical Master Controller, VVVF Sound, Oncoming Trains, Enhanced Braking Physics" />
-  <meta property="og:title" content="3D電車運転シミュレーター（縦スライドマスコン・VVVF音・対向列車・ブレーキ強化）" />
+  <meta name="description" content="Three.js 3D Train Driving Simulator with 7 Stations, Overhead Catenary, Realistic Oncoming Trains, Vertical Master Controller, VVVF Sound" />
+  <meta property="og:title" content="3D電車運転シミュレーター（7駅・架線ディテール・対向間隔調整・縦マスコン・VVVF）" />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="https://kakaomames.github.io/rei/logo.png" />
   <link rel="icon" href="https://kakaomames.github.io/rei/logo.png" />
-  <title>3D電車運転シミュレーター（縦スライドマスコン・VVVF音・対向列車・ブレーキ強化）</title>
+  <title>3D電車運転シミュレーター（7駅・架線ディテール・対向間隔調整・縦マスコン・VVVF）</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -284,8 +284,8 @@
 
   <div id="start-overlay">
     <div class="title-card">
-      <h1>🚆 3D電車運転シミュレーター（縦スライドマスコン・VVVF音・対向列車・ブレーキ強化）</h1>
-      <p>縦スライドマスコン（ドラッグ/キー対応）＆ VVVFインバータ音合成 ＋ 対向列車 ＋ 強化ブレーキ物理</p>
+      <h1>🚆 3D電車運転シミュレーター（全7駅・架線ディテール・対向間隔調整・縦マスコン・VVVF）</h1>
+      <p>全長6.4km・全7駅 / 架線・トロリ線・碍子・駅舎ディテール / 現実的な対向ダイヤ / 縦スライドマスコン＆VVVF音</p>
     </div>
     <div class="start-actions">
       <button id="btn-start" class="btn btn-large">▶ 始める</button>
@@ -323,30 +323,30 @@
 
       <div class="setting-row">
         <div class="setting-header">
-          <label for="opt-quality">画質設定（PixelRatio / テクスチャ精細度）</label>
+          <label for="opt-quality">画質設定（PixelRatio / 影 / テクスチャ）</label>
           <span id="val-quality">中 (Standard)</span>
         </div>
         <select id="opt-quality">
           <option value="low">低画質 (軽量・高FPS優先)</option>
           <option value="medium" selected>中画質 (標準)</option>
-          <option value="high">高画質 (精細・負荷高め)</option>
+          <option value="high">高画質 (精細・影あり)</option>
         </select>
       </div>
 
       <div class="setting-row">
         <div class="setting-header">
           <label for="opt-render-dist">描画距離（カメラFar・フォグ）</label>
-          <span id="val-render-dist">700 m</span>
+          <span id="val-render-dist">850 m</span>
         </div>
-        <input id="opt-render-dist" type="range" min="200" max="1300" step="50" value="700" />
+        <input id="opt-render-dist" type="range" min="250" max="1500" step="50" value="850" />
       </div>
 
       <div class="setting-row">
         <div class="setting-header">
           <label for="opt-sim-dist">演算距離（信号・踏切・対向列車・沿線更新範囲）</label>
-          <span id="val-sim-dist">550 m</span>
+          <span id="val-sim-dist">650 m</span>
         </div>
-        <input id="opt-sim-dist" type="range" min="150" max="1200" step="50" value="550" />
+        <input id="opt-sim-dist" type="range" min="200" max="1400" step="50" value="650" />
       </div>
 
       <div class="modal-footer">
@@ -400,7 +400,7 @@
       }
     };
 
-    // --- Web Audio API サウンドエンジン（警笛・駅ベル・踏切・VVVFインバータ音・走行音） ---
+    // --- Web Audio API サウンドエンジン ---
     class TrainAudioEngine {
       constructor() {
         this.ctx = null;
@@ -434,7 +434,6 @@
       initVvvfAndRunningNodes() {
         const now = this.ctx.currentTime;
 
-        // VVVF主回路磁励音（搬送波 + 変調波 + 第2倍音 + ローパスフィルタ）
         this.vvvfMaster = this.ctx.createGain();
         this.vvvfMaster.gain.setValueAtTime(0.0001, now);
 
@@ -473,7 +472,6 @@
         this.vvvfHarmonic.start(now);
         this.vvvfMod.start(now);
 
-        // レール走行音（ホワイトノイズバッファ＋バンドパス/ローパス）
         const bufferSize = this.ctx.sampleRate * 2;
         const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
         const output = noiseBuffer.getChannelData(0);
@@ -513,7 +511,6 @@
         const pRatio = notchVal > 0 ? notchVal / maxPower : 0;
         const isShinkansen = mode === "shinkansen";
 
-        // 速度と力行ノッチに応じたVVVF基本周波数・非同期/同期トーン生成
         let baseFreq = 95;
         let modFreq = 16;
         let modDepth = 12;
@@ -521,26 +518,22 @@
 
         if (notchVal > 0) {
           if (speedKmh < 18) {
-            // 起動〜低速非同期（特徴的なスイープ音）
             baseFreq = (isShinkansen ? 165 : 115) + speedKmh * (isShinkansen ? 14 : 18) + notchVal * 12;
             modFreq = 28 + speedKmh * 1.4;
             modDepth = 26;
             bandName = "ASYNC-LOW";
           } else if (speedKmh < 55) {
-            // 中速非同期〜パルス切替
             baseFreq = (isShinkansen ? 240 : 180) + (speedKmh - 18) * (isShinkansen ? 8.5 : 11.5) + notchVal * 10;
             modFreq = 14 + pRatio * 14;
             modDepth = 14;
             bandName = "ASYNC-MID";
           } else {
-            // 同期モード（速度比例の滑らかなインバータトーン）
             baseFreq = (isShinkansen ? 320 : 240) + speedKmh * (isShinkansen ? 2.1 : 3.2) + notchVal * 8;
             modFreq = 6;
             modDepth = 4;
             bandName = "SYNC-HIGH";
           }
         } else if (speedKmh > 0.5) {
-          // 惰行・制動時は残響／回生・電磁音成分を控えめに
           baseFreq = Math.max(65, (isShinkansen ? 150 : 110) + speedKmh * 1.9);
           modFreq = 5;
           modDepth = 2;
@@ -559,7 +552,6 @@
         this.vvvfFilter.frequency.setTargetAtTime(Math.min(2600, 750 + clampedFreq * 1.2), now, 0.06);
         this.vvvfMaster.gain.setTargetAtTime(vvvfGainVal, now, 0.06);
 
-        // レール走行ノイズ
         const speedRatio = Math.min(1, speedKmh / (isShinkansen ? 260 : 110));
         const noiseTarget = speedKmh > 0.4 ? Math.min(0.085, 0.005 + speedRatio * 0.075) : 0.0001;
         this.runNoiseFilter.frequency.setTargetAtTime(240 + speedRatio * 950, now, 0.08);
@@ -711,73 +703,103 @@
       return 0;
     }
 
-    // --- 路線・駅・対向列車データ ---
+    // --- 路線（全7駅・6,400m）・対向列車（ダイヤ間隔調整済み） ---
     const stationsData = [
       {
         id: "STA-1", code: "OH-01", name: "新相模大野", kana: "しんさがみおおの",
         prevName: "起点車庫", nextName: "東林間中央", layoutType: "2面4線（複々線・緩急接続）",
-        trackMode: "quad", stopM: 680, platformLen: 150, dwellSec: 6.0,
+        trackMode: "quad", stopM: 760, platformLen: 155, dwellSec: 5.5,
         lineColor: "#2563eb", isTerminal: false, cleared: false
       },
       {
         id: "STA-2", code: "OH-02", name: "東林間中央", kana: "ひがしりんかんちゅうおう",
-        prevName: "新相模大野", nextName: "湘南藤沢", layoutType: "1面2線（島式・複線）",
-        trackMode: "double", stopM: 1620, platformLen: 130, dwellSec: 5.5,
+        prevName: "新相模大野", nextName: "中央林間南", layoutType: "1面2線（島式・複線）",
+        trackMode: "double", stopM: 1680, platformLen: 135, dwellSec: 5.0,
         lineColor: "#059669", isTerminal: false, cleared: false
       },
       {
-        id: "STA-3", code: "OH-03", name: "湘南藤沢", kana: "しょうなんふじさわ",
-        prevName: "東林間中央", nextName: "片瀬江ノ島", layoutType: "2面4線（複々線・待避可能）",
-        trackMode: "quad", stopM: 2620, platformLen: 165, dwellSec: 6.5,
+        id: "STA-3", code: "OH-03", name: "中央林間南", kana: "ちゅうおうりんかんみなみ",
+        prevName: "東林間中央", nextName: "大和北", layoutType: "1面2線（複線・交換設備）",
+        trackMode: "double", stopM: 2560, platformLen: 140, dwellSec: 5.0,
+        lineColor: "#0284c7", isTerminal: false, cleared: false
+      },
+      {
+        id: "STA-4", code: "OH-04", name: "大和北", kana: "やまときた",
+        prevName: "中央林間南", nextName: "湘南藤沢", layoutType: "2面4線（複々線・優等待避）",
+        trackMode: "quad", stopM: 3520, platformLen: 165, dwellSec: 6.0,
+        lineColor: "#7c3aed", isTerminal: false, cleared: false
+      },
+      {
+        id: "STA-5", code: "OH-05", name: "湘南藤沢", kana: "しょうなんふじさわ",
+        prevName: "大和北", nextName: "鵠沼海岸", layoutType: "2面4線（複々線・主要駅）",
+        trackMode: "quad", stopM: 4520, platformLen: 175, dwellSec: 6.5,
         lineColor: "#d97706", isTerminal: false, cleared: false
       },
       {
-        id: "STA-4", code: "OH-04", name: "片瀬江ノ島", kana: "かたせえのしま",
-        prevName: "湘南藤沢", nextName: "終点（車止め）", layoutType: "2面4線（頭端式ターミナル）",
-        trackMode: "quad", stopM: 3650, platformLen: 170, dwellSec: 8.0,
+        id: "STA-6", code: "OH-06", name: "鵠沼海岸", kana: "くげぬまかいがん",
+        prevName: "湘南藤沢", nextName: "片瀬江ノ島", layoutType: "1面2線（複線・海岸区間）",
+        trackMode: "double", stopM: 5440, platformLen: 140, dwellSec: 5.0,
+        lineColor: "#0d9488", isTerminal: false, cleared: false
+      },
+      {
+        id: "STA-7", code: "OH-07", name: "片瀬江ノ島", kana: "かたせえのしま",
+        prevName: "鵠沼海岸", nextName: "終点（車止め）", layoutType: "2面4線（終着ターミナル）",
+        trackMode: "quad", stopM: 6320, platformLen: 175, dwellSec: 8.0,
         lineColor: "#dc2626", isTerminal: true, cleared: false
       }
     ];
 
+    // 対向列車は間隔を広げて（約1,550m〜1,950m間隔）現実的なすれ違い頻度にする
     const oncomingTrainsData = [
-      { id: "UP-101", posM: 420, speedKmh: 78, cars: 6, bodyColor: 0x1d4ed8, stripeColor: 0x38bdf8 },
-      { id: "UP-102", posM: 1120, speedKmh: 85, cars: 8, bodyColor: 0x047857, stripeColor: 0x34d399 },
-      { id: "UP-103", posM: 1960, speedKmh: 72, cars: 6, bodyColor: 0xb45309, stripeColor: 0xfbbf24 },
-      { id: "UP-104", posM: 2950, speedKmh: 92, cars: 10, bodyColor: 0x1e40af, stripeColor: 0x60a5fa }
+      { id: "UP-101", posM: 880, speedKmh: 76, cars: 6, bodyColor: 0x1d4ed8, stripeColor: 0x38bdf8 },
+      { id: "UP-102", posM: 2520, speedKmh: 84, cars: 8, bodyColor: 0x047857, stripeColor: 0x34d399 },
+      { id: "UP-103", posM: 4320, speedKmh: 78, cars: 6, bodyColor: 0xb45309, stripeColor: 0xfbbf24 },
+      { id: "UP-104", posM: 6120, speedKmh: 88, cars: 10, bodyColor: 0x1e40af, stripeColor: 0x60a5fa }
     ];
 
     function getTrackLayoutAt(distM) {
-      if (distM <= 980) return "複々線区間 (4線)";
-      if (distM <= 2150) return "複線区間 (2線)";
-      return "複々線区間 (4線)";
+      if ((distM >= 450 && distM <= 1120) || (distM >= 3150 && distM <= 4880) || distM >= 5950) {
+        return "複々線区間 (4線)";
+      }
+      return "複線区間 (2線)";
     }
 
     const signalsData = [
-      { id: "SIG-01", posM: 280, aspect: "G", limitKmh: 120 },
-      { id: "SIG-02", posM: 530, aspect: "Y", limitKmh: 55 },
-      { id: "SIG-03", posM: 1050, aspect: "G", limitKmh: 120 },
-      { id: "SIG-04", posM: 1470, aspect: "Y", limitKmh: 55 },
-      { id: "SIG-05", posM: 2050, aspect: "G", limitKmh: 120 },
-      { id: "SIG-06", posM: 2470, aspect: "Y", limitKmh: 55 },
-      { id: "SIG-07", posM: 3100, aspect: "G", limitKmh: 120 },
-      { id: "SIG-08", posM: 3500, aspect: "Y", limitKmh: 45 }
+      { id: "SIG-01", posM: 340, aspect: "G", limitKmh: 120 },
+      { id: "SIG-02", posM: 620, aspect: "Y", limitKmh: 55 },
+      { id: "SIG-03", posM: 1220, aspect: "G", limitKmh: 120 },
+      { id: "SIG-04", posM: 1540, aspect: "Y", limitKmh: 55 },
+      { id: "SIG-05", posM: 2100, aspect: "G", limitKmh: 120 },
+      { id: "SIG-06", posM: 2420, aspect: "Y", limitKmh: 55 },
+      { id: "SIG-07", posM: 3050, aspect: "G", limitKmh: 120 },
+      { id: "SIG-08", posM: 3380, aspect: "Y", limitKmh: 55 },
+      { id: "SIG-09", posM: 4050, aspect: "G", limitKmh: 120 },
+      { id: "SIG-10", posM: 4380, aspect: "Y", limitKmh: 55 },
+      { id: "SIG-11", posM: 5000, aspect: "G", limitKmh: 120 },
+      { id: "SIG-12", posM: 5300, aspect: "Y", limitKmh: 55 },
+      { id: "SIG-13", posM: 5880, aspect: "G", limitKmh: 120 },
+      { id: "SIG-14", posM: 6180, aspect: "Y", limitKmh: 45 }
     ];
 
     const crossingsData = [
-      { id: "XING-01", posM: 390, active: false },
-      { id: "XING-02", posM: 1240, active: false },
+      { id: "XING-01", posM: 440, active: false },
+      { id: "XING-02", posM: 1340, active: false },
       { id: "XING-03", posM: 2240, active: false },
-      { id: "XING-04", posM: 3260, active: false }
+      { id: "XING-04", posM: 3180, active: false },
+      { id: "XING-05", posM: 4160, active: false },
+      { id: "XING-06", posM: 5120, active: false },
+      { id: "XING-07", posM: 5980, active: false }
     ];
 
     function getGradePermilleAt(distM) {
-      if (distM >= 820 && distM <= 1120) return 12;
-      if (distM >= 1820 && distM <= 2100) return -10;
-      if (distM >= 2820 && distM <= 3080) return 8;
+      if (distM >= 980 && distM <= 1320) return 12;
+      if (distM >= 2020 && distM <= 2350) return -10;
+      if (distM >= 3720 && distM <= 4050) return 9;
+      if (distM >= 4820 && distM <= 5150) return -8;
       return 0;
     }
 
-    // --- 車上マイコン（強化物理演算＋BC圧力応答＋粘着/制動効率） ---
+    // --- 車上マイコン（強化物理演算＋BC圧力応答） ---
     class TrainMicrocontroller {
       constructor() {
         this.cycleCount = 0;
@@ -946,8 +968,8 @@
       trainMode: "normal",
       maxFps: 60,
       quality: "medium",
-      renderDist: 700,
-      simDist: 550
+      renderDist: 850,
+      simDist: 650
     };
 
     let currentSpec = getNotchSpec(settings.trainMode);
@@ -1030,7 +1052,7 @@
       const minY = rect.top + 4 + handleHeight * 0.5;
       const maxY = rect.bottom - 4 - handleHeight * 0.5;
       const clampedY = Math.max(minY, Math.min(maxY, clientY));
-      const ratioFromTop = (clampedY - minY) / Math.max(1, maxY - minY); // 0 = 上(最大力行), 1 = 下(最大ブレーキ)
+      const ratioFromTop = (clampedY - minY) / Math.max(1, maxY - minY);
 
       const rawIdx = Math.round((1 - ratioFromTop) * (notchList.length - 1));
       const nextIdx = Math.max(0, Math.min(notchList.length - 1, rawIdx));
@@ -1122,30 +1144,36 @@
       const g = c.getContext("2d");
       g.fillStyle = baseColor;
       g.fillRect(0, 0, 128, 128);
-      g.fillStyle = windowColor;
+
+      // 窓枠＆ガラス反射
       for (let y = 14; y < 112; y += 22) {
         for (let x = 14; x < 112; x += 24) {
+          g.fillStyle = "#475569";
+          g.fillRect(x - 1, y - 1, 14, 16);
+          g.fillStyle = windowColor;
           g.fillRect(x, y, 12, 14);
+          g.fillStyle = "rgba(255,255,255,0.25)";
+          g.fillRect(x + 1, y + 1, 4, 12);
         }
       }
       g.fillStyle = roofColor;
-      g.fillRect(0, 0, 128, 8);
+      g.fillRect(0, 0, 128, 9);
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    function createBallastTexture(repeatX = 3, repeatY = 520) {
+    function createBallastTexture(repeatX = 3, repeatY = 600) {
       const c = document.createElement("canvas");
       c.width = 128;
       c.height = 128;
       const g = c.getContext("2d");
-      g.fillStyle = "#4b5563";
+      g.fillStyle = "#475569";
       g.fillRect(0, 0, 128, 128);
-      for (let i = 0; i < 600; i++) {
+      for (let i = 0; i < 800; i++) {
         const x = (i * 37) % 128;
         const y = (i * 73) % 128;
-        g.fillStyle = i % 2 === 0 ? "#6b7280" : "#374151";
+        g.fillStyle = i % 2 === 0 ? "#64748b" : "#334155";
         g.fillRect(x, y, 3, 2);
       }
       const tex = new THREE.CanvasTexture(c);
@@ -1158,32 +1186,63 @@
 
     // --- 3Dシーン構築 (z-index: 0) ---
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x60a5fa);
-    const fog = new THREE.Fog(0x93c5fd, 80, settings.renderDist);
+    scene.background = new THREE.Color(0x5299f0);
+    const fog = new THREE.Fog(0x93c5fd, 90, settings.renderDist);
     scene.fog = fog;
 
-    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, settings.renderDist + 240);
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, settings.renderDist + 260);
     const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true, powerPreference: "high-performance" });
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.6);
-    sunLight.position.set(40, 80, 35);
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.75);
+    sunLight.position.set(45, 95, 40);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 260;
+    const dShadow = 85;
+    sunLight.shadow.camera.left = -dShadow;
+    sunLight.shadow.camera.right = dShadow;
+    sunLight.shadow.camera.top = dShadow;
+    sunLight.shadow.camera.bottom = -dShadow;
     scene.add(sunLight);
-    scene.add(new THREE.HemisphereLight(0xbae6fd, 0x3f6212, 0.9));
+    scene.add(sunLight.target);
+    scene.add(new THREE.HemisphereLight(0xbae6fd, 0x365314, 0.95));
+
+    // 空の雲レイヤー
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.95, flatShading: true });
+    for (let i = 0; i < 24; i++) {
+      const cloud = new THREE.Group();
+      for (let p = 0; p < 3; p++) {
+        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(9 + (p % 2) * 4, 1), cloudMat);
+        puff.position.set((p - 1) * 8, (p % 2) * 1.5, 0);
+        cloud.add(puff);
+      }
+      const side = i % 2 === 0 ? -1 : 1;
+      cloud.position.set(side * (65 + (i % 5) * 45), 68 + (i % 3) * 14, -140 - i * 280);
+      scene.add(cloud);
+    }
 
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(1400, 4400),
+      new THREE.PlaneGeometry(1600, 7200),
       new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.95 })
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.06, -1950);
+    ground.position.set(0, -0.06, -3300);
+    ground.receiveShadow = true;
     scene.add(ground);
 
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.85, roughness: 0.22 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.88, roughness: 0.2 });
+    const contactWireMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.25 });
+    const messengerWireMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.35 });
+    const insulatorMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.25, metalness: 0.1 });
     const sleeperGeo = new THREE.BoxGeometry(2.35, 0.12, 0.34);
     const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.9 });
 
-    function addTrackLine(trackCenterX, zStart, zEnd) {
+    // 線路＋架線（トロリ線＆吊架線）生成
+    function addTrackLine(trackCenterX, zStart, zEnd, withCatenary = true) {
       const length = Math.abs(zEnd - zStart);
       const midZ = (zStart + zEnd) * 0.5;
 
@@ -1193,6 +1252,7 @@
       );
       roadbed.rotation.x = -Math.PI / 2;
       roadbed.position.set(trackCenterX, 0.01, midZ);
+      roadbed.receiveShadow = true;
       scene.add(roadbed);
 
       for (const railOff of [-0.72, 0.72]) {
@@ -1200,25 +1260,44 @@
         rail.position.set(trackCenterX + railOff, 0.08, midZ);
         scene.add(rail);
       }
+
+      if (withCatenary) {
+        // トロリ線（高さ5.25m）＆吊架線（高さ6.05m）
+        const contactWire = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, length, 5), contactWireMat);
+        contactWire.rotation.x = Math.PI / 2;
+        contactWire.position.set(trackCenterX, 5.25, midZ);
+        scene.add(contactWire);
+
+        const messengerWire = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, length, 5), messengerWireMat);
+        messengerWire.rotation.x = Math.PI / 2;
+        messengerWire.position.set(trackCenterX, 6.05, midZ);
+        scene.add(messengerWire);
+      }
     }
 
-    addTrackLine(0.0, 60, -3800);
-    addTrackLine(-4.2, 60, -3800);
-    addTrackLine(11.4, 60, -980);
-    addTrackLine(-15.6, 60, -980);
-    addTrackLine(11.4, -2150, -3800);
-    addTrackLine(-15.6, -2150, -3800);
+    // 全長6,400m超の路線区間
+    addTrackLine(0.0, 60, -6500, true);
+    addTrackLine(-4.2, 60, -6500, true);
+    addTrackLine(11.4, -450, -1120, true);
+    addTrackLine(-15.6, -450, -1120, true);
+    addTrackLine(11.4, -3150, -4880, true);
+    addTrackLine(-15.6, -3150, -4880, true);
+    addTrackLine(11.4, -5950, -6500, true);
+    addTrackLine(-15.6, -5950, -6500, true);
 
+    // 遠景の山並み（重なり合う稜線）
     const mountainMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92, flatShading: true });
-    for (let i = 0; i < 36; i++) {
-      const radius = 58 + (i % 4) * 22;
-      const height = 46 + (i % 5) * 18;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 7), mountainMat);
+    const farMountainMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.96, flatShading: true });
+    for (let i = 0; i < 48; i++) {
+      const radius = 64 + (i % 4) * 24;
+      const height = 50 + (i % 5) * 20;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 7), i % 2 === 0 ? mountainMat : farMountainMat);
       const side = i % 2 === 0 ? -1 : 1;
-      cone.position.set(side * (115 + (i % 3) * 35), height * 0.45 - 2, -80 - i * 105);
+      cone.position.set(side * (125 + (i % 3) * 38), height * 0.45 - 2, -90 - i * 140);
       scene.add(cone);
     }
 
+    // 対向列車3Dメッシュ（上り本線 X=-4.2）
     const oncomingMeshes = oncomingTrainsData.map((ot) => {
       const trainRoot = new THREE.Group();
       const bodyMat = new THREE.MeshStandardMaterial({ color: ot.bodyColor, roughness: 0.35, metalness: 0.3 });
@@ -1232,6 +1311,7 @@
         const carGroup = new THREE.Group();
         const hull = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, carLen), bodyMat);
         hull.position.set(0, 1.65, 0);
+        hull.castShadow = true;
         carGroup.add(hull);
 
         const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.32, carLen), stripeMat);
@@ -1259,9 +1339,10 @@
       return { data: ot, group: trainRoot };
     });
 
+    // 沿線ストラクチャ（枕木・碍子付き架線柱・建物・樹木）
     const sceneryItems = [];
-    const polePostGeo = new THREE.BoxGeometry(0.24, 7.0, 0.24);
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.6, roughness: 0.4 });
+    const polePostGeo = new THREE.BoxGeometry(0.26, 7.2, 0.26);
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.38 });
 
     const bldgTexA = createBuildingTexture("#cbd5e1", "#1e3a8a", "#475569");
     const bldgTexB = createBuildingTexture("#e2e8f0", "#0f766e", "#334155");
@@ -1278,6 +1359,8 @@
       const g = new THREE.Group();
       const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       body.position.y = h / 2;
+      body.castShadow = true;
+      body.receiveShadow = true;
       g.add(body);
       const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.45, d + 0.6), roofMat);
       roof.position.y = h + 0.2;
@@ -1297,6 +1380,7 @@
       const crown = new THREE.Mesh(crownGeo, crownMat);
       crown.position.y = 3.8 * scale;
       crown.scale.setScalar(scale);
+      crown.castShadow = true;
       g.add(crown);
       g.position.set(xPos, 0, zPos);
       g.userData.zPos = zPos;
@@ -1311,16 +1395,31 @@
       const spanW = rightX - leftX;
 
       const postL = new THREE.Mesh(polePostGeo, steelMat);
-      postL.position.set(leftX, 3.5, 0);
+      postL.position.set(leftX, 3.6, 0);
+      postL.castShadow = true;
       g.add(postL);
 
       const postR = new THREE.Mesh(polePostGeo, steelMat);
-      postR.position.set(rightX, 3.5, 0);
+      postR.position.set(rightX, 3.6, 0);
+      postR.castShadow = true;
       g.add(postR);
 
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.4, 0.16, 0.18), steelMat);
-      beam.position.set((leftX + rightX) * 0.5, 6.2, 0);
-      g.add(beam);
+      // 吊架線ビーム（高さ6.05m）＆トロリ線支持アーム（高さ5.25m）
+      const beamTop = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.5, 0.18, 0.2), steelMat);
+      beamTop.position.set((leftX + rightX) * 0.5, 6.05, 0);
+      g.add(beamTop);
+
+      const beamArm = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.3, 0.12, 0.14), steelMat);
+      beamArm.position.set((leftX + rightX) * 0.5, 5.25, 0);
+      g.add(beamArm);
+
+      // 各線上の碍子（がいし）
+      const wireXs = isQuad ? [-15.6, -4.2, 0.0, 11.4] : [-4.2, 0.0];
+      wireXs.forEach((wx) => {
+        const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.26, 8), insulatorMat);
+        ins.position.set(wx, 5.38, 0);
+        g.add(ins);
+      });
 
       g.position.set(0, 0, zPos);
       g.userData.zPos = zPos;
@@ -1328,9 +1427,9 @@
       return g;
     }
 
-    for (let z = 20; z >= -3750; z -= 2.5) {
+    for (let z = 20; z >= -6450; z -= 2.5) {
       const distM = Math.max(0, -z);
-      const isQuad = distM <= 980 || distM >= 2150;
+      const isQuad = getTrackLayoutAt(distM) === "複々線区間 (4線)";
 
       const sleeper = new THREE.Mesh(sleeperGeo, sleeperMat);
       sleeper.position.set(0, 0.03, z);
@@ -1370,9 +1469,11 @@
       }
     }
 
+    // --- 駅ホーム・屋根トラス・駅名標・駅舎ビルド ---
     const deckMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.78 });
     const yellowLineMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
     const canopyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+    const canopyTrimMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.5, roughness: 0.4 });
     const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.4, roughness: 0.4 });
     const benchMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.5 });
 
@@ -1381,6 +1482,7 @@
 
       const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 1.15, platformLen), deckMat);
       deck.position.set(centerX, 0.57, centerZ);
+      deck.receiveShadow = true;
       group.add(deck);
 
       const halfW = width * 0.5;
@@ -1390,14 +1492,20 @@
         group.add(yLine);
       }
 
-      const canopyLen = platformLen * 0.72;
-      const canopy = new THREE.Mesh(new THREE.BoxGeometry(width - 0.4, 0.24, canopyLen), canopyMat);
+      const canopyLen = platformLen * 0.76;
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(width - 0.3, 0.24, canopyLen), canopyMat);
       canopy.position.set(centerX, 4.45, centerZ);
+      canopy.castShadow = true;
       group.add(canopy);
 
-      for (let dz = -canopyLen * 0.42; dz <= canopyLen * 0.42; dz += 22) {
+      const canopyTrim = new THREE.Mesh(new THREE.BoxGeometry(width - 0.1, 0.12, canopyLen + 0.2), canopyTrimMat);
+      canopyTrim.position.set(centerX, 4.58, centerZ);
+      group.add(canopyTrim);
+
+      for (let dz = -canopyLen * 0.42; dz <= canopyLen * 0.42; dz += 20) {
         const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.3, 8), pillarMat);
         pillar.position.set(centerX, 2.8, centerZ + dz);
+        pillar.castShadow = true;
         group.add(pillar);
 
         const bench = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.45, 2.4), benchMat);
@@ -1425,10 +1533,11 @@
       } else {
         buildIslandPlatform(g, -2.1, 2.4, sta.stopM, sta.platformLen, signTex);
         const stationHouse = new THREE.Mesh(
-          new THREE.BoxGeometry(5.5, 4.6, 26),
-          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 })
+          new THREE.BoxGeometry(6.2, 4.8, 28),
+          new THREE.MeshStandardMaterial({ map: bldgTexA, roughness: 0.7 })
         );
-        stationHouse.position.set(5.4, 2.3, -sta.stopM + 10);
+        stationHouse.position.set(5.6, 2.4, -sta.stopM + 10);
+        stationHouse.castShadow = true;
         g.add(stationHouse);
 
         const bigSign = new THREE.Mesh(
@@ -1550,18 +1659,22 @@
       if (settings.quality === "low") {
         ratioCap = 0.85;
         qLabel = "低 (Low)";
+        renderer.shadowMap.enabled = false;
       } else if (settings.quality === "high") {
         ratioCap = Math.min(window.devicePixelRatio || 1, 2.5);
         qLabel = "高 (High)";
+        renderer.shadowMap.enabled = true;
       } else {
         ratioCap = Math.min(window.devicePixelRatio || 1, 1.5);
+        qLabel = "中 (Standard)";
+        renderer.shadowMap.enabled = true;
       }
 
       renderer.setPixelRatio(ratioCap);
       renderer.setSize(w, h, false);
 
       camera.aspect = w / h;
-      camera.far = settings.renderDist + 240;
+      camera.far = settings.renderDist + 260;
       camera.updateProjectionMatrix();
 
       fog.far = settings.renderDist;
@@ -1631,7 +1744,7 @@
 
       ctxUi.fillStyle = "rgba(2, 6, 23, 0.82)";
       ctxUi.beginPath();
-      ctxUi.roundRect(14, 44, 430, 178, 8);
+      ctxUi.roundRect(14, 44, 440, 178, 8);
       ctxUi.fill();
 
       const nextStation = stationsData.find((s) => !s.cleared) || stationsData[stationsData.length - 1];
@@ -1644,7 +1757,7 @@
       ctxUi.fillStyle = "#e2e8f0";
       ctxUi.fillText(`加減速: ${mcu.netAccelMps2 >= 0 ? "+" : ""}${mcu.netAccelMps2.toFixed(2)} m/s² | 抵抗:${mcu.resistanceNperTon.toFixed(1)}N/t | 勾配:${mcu.gradePermille}‰`, 24, 88);
       ctxUi.fillStyle = "#a5f3fc";
-      ctxUi.fillText(`MCU周期:#${mcu.cycleCount} (${(mcu.mcuMs * 1000).toFixed(0)}µs) | 対象:${activeSimCount}`, 24, 110);
+      ctxUi.fillText(`MCU周期:#${mcu.cycleCount} (${(mcu.mcuMs * 1000).toFixed(0)}µs) | 対象:${activeSimCount} | 走行:${gameState.distanceM.toFixed(0)}m`, 24, 110);
       ctxUi.fillStyle = "#fde68a";
       ctxUi.fillText(`次駅: [${nextStation.code}] ${nextStation.name} / ${nextStation.layoutType}`, 24, 134);
 
@@ -1772,10 +1885,10 @@
       mcu.cycleCount = 0;
       stationsData.forEach((s) => { s.cleared = false; });
       crossingsData.forEach((x) => { x.active = false; });
-      oncomingTrainsData[0].posM = 420;
-      oncomingTrainsData[1].posM = 1120;
-      oncomingTrainsData[2].posM = 1960;
-      oncomingTrainsData[3].posM = 2950;
+      oncomingTrainsData[0].posM = 880;
+      oncomingTrainsData[1].posM = 2520;
+      oncomingTrainsData[2].posM = 4320;
+      oncomingTrainsData[3].posM = 6120;
       trainGroup.position.z = 0;
       syncMasterControllerUI();
       logger.logIfChanged("SIM_RESET", Date.now() % 10000, "[DOM] ");
@@ -1917,12 +2030,18 @@
         trainGroup.position.z = -gameState.distanceM;
         camera.lookAt(0, 2.15, -gameState.distanceM - 55);
 
+        // シャドウカメラを自列車周辺へ追従
+        sunLight.position.set(45, 95, -gameState.distanceM + 35);
+        sunLight.target.position.set(0, 0, -gameState.distanceM - 30);
+        sunLight.target.updateMatrixWorld();
+
         const effVal = parseNotchValue(gameState.effectiveNotch, currentSpec);
         audioEngine.updateVvvfSound(true, gameState.speedKmh, effVal, currentSpec.maxPower, currentSpec.mode);
       } else {
         audioEngine.updateVvvfSound(false, 0, 0, currentSpec.maxPower, currentSpec.mode);
       }
 
+      // 対向列車（現実的な間隔で約1,750mごとに巡回）
       let activeSimCount = 0;
       let nearestOncomingInfo = "対向列車: 監視中";
       let minOncomingGapM = Infinity;
@@ -1933,8 +2052,8 @@
 
         if (gameState.started) {
           d.posM -= (d.speedKmh / 3.6) * dtSec;
-          if (d.posM < gameState.distanceM - 160) {
-            d.posM = gameState.distanceM + 1450 + i * 320;
+          if (d.posM < gameState.distanceM - 220) {
+            d.posM = gameState.distanceM + 2600 + i * 1750;
           }
         }
 
@@ -1947,7 +2066,7 @@
         }
         om.group.visible = absGapM <= settings.renderDist;
 
-        if (gapM >= -40 && gapM < minOncomingGapM) {
+        if (gapM >= -60 && gapM < minOncomingGapM) {
           minOncomingGapM = gapM;
           nearestOncomingInfo = gapM >= 0
             ? `対向 ${d.id} (${d.cars}両/${d.speedKmh}km/h) 接近中: ${gapM.toFixed(0)}m先`
@@ -2018,7 +2137,7 @@
       drawCabAndMeters(activeSimCount, nearestOncomingInfo);
     }
 
-    console.log("[SYSTEM] 縦スライドマスコン＆VVVF音合成 3D電車運転シミュレーター起動！");
+    console.log("[SYSTEM] 全7駅・架線ディテール・対向間隔調整・縦マスコン・VVVF 3D電車運転シミュレーター起動！");
     requestAnimationFrame(animate);
   </script>
 </body>
