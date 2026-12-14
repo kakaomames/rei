@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#090d16" />
-  <meta name="description" content="Three.js 3D Train Driving Simulator with Realistic Station Signs, Double/Quadruple Tracks, 1-Island-2-Track and 2-Island-4-Track Platforms" />
-  <meta property="og:title" content="3D電車運転シミュレーター（駅名標・複線/複々線・1面2線/2面4線実装）" />
+  <meta name="description" content="Three.js 3D Train Driving Simulator with Vertical Master Controller, VVVF Sound, Oncoming Trains, Enhanced Braking Physics" />
+  <meta property="og:title" content="3D電車運転シミュレーター（縦スライドマスコン・VVVF音・対向列車・ブレーキ強化）" />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="https://kakaomames.github.io/rei/logo.png" />
   <link rel="icon" href="https://kakaomames.github.io/rei/logo.png" />
-  <title>3D電車運転シミュレーター（駅名標・複線/複々線・1面2線/2面4線実装）</title>
+  <title>3D電車運転シミュレーター（縦スライドマスコン・VVVF音・対向列車・ブレーキ強化）</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
       width: 100%;
       height: 100%;
@@ -51,20 +51,99 @@
       gap: 8px;
     }
 
-    #drive-controls {
+    /* 縦スライド式マスコンレバーユニット */
+    #master-controller-unit {
       position: fixed;
-      bottom: 14px;
       right: 16px;
-      z-index: 20;
+      bottom: 14px;
+      z-index: 22;
       display: none;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-      gap: 8px;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
       background: rgba(15, 23, 42, 0.92);
-      padding: 10px 14px;
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+    }
+
+    #notch-scale {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 220px;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: monospace;
+      color: #94a3b8;
+      text-align: right;
+      padding: 2px 0;
+    }
+    .scale-p { color: #38bdf8; }
+    .scale-n { color: #34d399; }
+    .scale-b { color: #f87171; }
+
+    #mc-track {
+      position: relative;
+      width: 56px;
+      height: 220px;
       border-radius: 12px;
-      border: 1px solid rgba(148, 163, 184, 0.35);
-      backdrop-filter: blur(6px);
+      background: linear-gradient(180deg, rgba(14, 165, 233, 0.22) 0%, rgba(15, 23, 42, 0.95) 48%, rgba(239, 68, 68, 0.25) 100%);
+      border: 2px solid #334155;
+      touch-action: none;
+      cursor: ns-resize;
+    }
+
+    #mc-slot-groove {
+      position: absolute;
+      left: 50%;
+      top: 14px;
+      bottom: 14px;
+      width: 8px;
+      transform: translateX(-50%);
+      border-radius: 4px;
+      background: #020617;
+      border: 1px solid #475569;
+    }
+
+    #mc-neutral-mark {
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      top: 50%;
+      height: 2px;
+      transform: translateY(-50%);
+      background: rgba(52, 211, 153, 0.7);
+      pointer-events: none;
+    }
+
+    #mc-handle {
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      height: 34px;
+      top: calc(50% - 17px);
+      border-radius: 8px;
+      background: linear-gradient(180deg, #64748b, #1e293b);
+      border: 2px solid #cbd5e1;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      font-family: monospace;
+      color: #ffffff;
+      pointer-events: none;
+    }
+
+    #mc-side-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      height: 220px;
+      justify-content: space-between;
     }
 
     button, select, input[type="range"] {
@@ -72,8 +151,8 @@
     }
 
     .btn {
-      padding: 8px 13px;
-      font-size: 13px;
+      padding: 8px 12px;
+      font-size: 12px;
       font-weight: 700;
       border: none;
       border-radius: 8px;
@@ -115,7 +194,7 @@
       border: 1px solid rgba(148, 163, 184, 0.3);
     }
 
-    .title-card h1 { font-size: 21px; margin-bottom: 8px; }
+    .title-card h1 { font-size: 20px; margin-bottom: 8px; }
     .title-card p { font-size: 13px; color: #cbd5e1; }
 
     .start-actions { display: flex; gap: 14px; }
@@ -180,18 +259,33 @@
     <button id="btn-reset-sim" class="btn btn-secondary">↻ リセット</button>
   </div>
 
-  <div id="drive-controls">
-    <button id="btn-horn" class="btn btn-horn">📯 警笛 (H)</button>
-    <button id="btn-door" class="btn btn-door">🚪 戸開閉 (D)</button>
-    <button id="btn-accel" class="btn">力行+ (W/↑)</button>
-    <button id="btn-neutral" class="btn btn-neutral">惰行 N (S/↓)</button>
-    <button id="btn-brake" class="btn btn-brake">ブレーキ+ (B/Space)</button>
+  <!-- 縦スライド式マスコンレバーユニット -->
+  <div id="master-controller-unit">
+    <div id="notch-scale">
+      <span id="scale-top" class="scale-p">P5</span>
+      <span class="scale-n">N</span>
+      <span id="scale-bottom" class="scale-b">B8</span>
+    </div>
+
+    <div id="mc-track" title="縦にドラッグまたはクリックしてマスコンをスライド">
+      <div id="mc-slot-groove"></div>
+      <div id="mc-neutral-mark"></div>
+      <div id="mc-handle">N</div>
+    </div>
+
+    <div id="mc-side-actions">
+      <button id="btn-accel" class="btn">▲ 力行+ (W/↑)</button>
+      <button id="btn-neutral" class="btn btn-neutral">■ 惰行 N (S/↓)</button>
+      <button id="btn-brake" class="btn btn-brake">▼ 制動+ (B/Space)</button>
+      <button id="btn-horn" class="btn btn-horn">📯 警笛 (H)</button>
+      <button id="btn-door" class="btn btn-door">🚪 戸開閉 (D)</button>
+    </div>
   </div>
 
   <div id="start-overlay">
     <div class="title-card">
-      <h1>🚆 3D電車運転シミュレーター（駅名標・複線/複々線・1面2線/2面4線）</h1>
-      <p>3D (z-index:0) + 2D運転台 (z-index:10) / 駅構造バリエーション・複々線区間のリアルタイム描画＆性能テスト</p>
+      <h1>🚆 3D電車運転シミュレーター（縦スライドマスコン・VVVF音・対向列車・ブレーキ強化）</h1>
+      <p>縦スライドマスコン（ドラッグ/キー対応）＆ VVVFインバータ音合成 ＋ 対向列車 ＋ 強化ブレーキ物理</p>
     </div>
     <div class="start-actions">
       <button id="btn-start" class="btn btn-large">▶ 始める</button>
@@ -201,16 +295,16 @@
 
   <div id="settings-modal" aria-hidden="true">
     <div class="settings-panel">
-      <h2>⚙ 車両・性能・描画設定</h2>
+      <h2>⚙ 車両・VVVF・性能・描画設定</h2>
 
       <div class="setting-row">
         <div class="setting-header">
-          <label for="opt-train-mode">車両種別（力行 / ブレーキ段数）</label>
+          <label for="opt-train-mode">車両種別（力行 / ブレーキ / VVVF特性）</label>
           <span id="val-train-mode">ノーマル (P5 / B8)</span>
         </div>
         <select id="opt-train-mode">
-          <option value="normal" selected>ノーマル（力行 P1..P5 / ブレーキ B1..B8）</option>
-          <option value="shinkansen">新幹線（力行 P1..P10 / ブレーキ B1..B13）</option>
+          <option value="normal" selected>ノーマル（力行 P1..P5 / ブレーキ B1..B8・非同期音階）</option>
+          <option value="shinkansen">新幹線（力行 P1..P10 / ブレーキ B1..B13・高周波同期音）</option>
         </select>
       </div>
 
@@ -249,7 +343,7 @@
 
       <div class="setting-row">
         <div class="setting-header">
-          <label for="opt-sim-dist">演算距離（信号・踏切・沿線更新範囲）</label>
+          <label for="opt-sim-dist">演算距離（信号・踏切・対向列車・沿線更新範囲）</label>
           <span id="val-sim-dist">550 m</span>
         </div>
         <input id="opt-sim-dist" type="range" min="150" max="1200" step="50" value="550" />
@@ -306,12 +400,22 @@
       }
     };
 
-    // --- Web Audio API サウンドエンジン ---
+    // --- Web Audio API サウンドエンジン（警笛・駅ベル・踏切・VVVFインバータ音・走行音） ---
     class TrainAudioEngine {
       constructor() {
         this.ctx = null;
         this.hornNodes = null;
         this.lastCrossingPing = 0;
+        this.vvvfReady = false;
+        this.vvvfCarrier = null;
+        this.vvvfMod = null;
+        this.vvvfModGain = null;
+        this.vvvfHarmonic = null;
+        this.vvvfFilter = null;
+        this.vvvfMaster = null;
+        this.runNoiseGain = null;
+        this.runNoiseFilter = null;
+        this.lastVvvfBand = "";
       }
 
       ensureCtx() {
@@ -321,6 +425,149 @@
         }
         if (this.ctx && this.ctx.state === "suspended") {
           this.ctx.resume();
+        }
+        if (this.ctx && !this.vvvfReady) {
+          this.initVvvfAndRunningNodes();
+        }
+      }
+
+      initVvvfAndRunningNodes() {
+        const now = this.ctx.currentTime;
+
+        // VVVF主回路磁励音（搬送波 + 変調波 + 第2倍音 + ローパスフィルタ）
+        this.vvvfMaster = this.ctx.createGain();
+        this.vvvfMaster.gain.setValueAtTime(0.0001, now);
+
+        this.vvvfFilter = this.ctx.createBiquadFilter();
+        this.vvvfFilter.type = "lowpass";
+        this.vvvfFilter.frequency.setValueAtTime(1600, now);
+        this.vvvfFilter.Q.setValueAtTime(2.4, now);
+
+        this.vvvfCarrier = this.ctx.createOscillator();
+        this.vvvfCarrier.type = "sawtooth";
+        this.vvvfCarrier.frequency.setValueAtTime(120, now);
+
+        this.vvvfHarmonic = this.ctx.createOscillator();
+        this.vvvfHarmonic.type = "triangle";
+        this.vvvfHarmonic.frequency.setValueAtTime(240, now);
+        const harmGain = this.ctx.createGain();
+        harmGain.gain.setValueAtTime(0.32, now);
+
+        this.vvvfMod = this.ctx.createOscillator();
+        this.vvvfMod.type = "sine";
+        this.vvvfMod.frequency.setValueAtTime(18, now);
+
+        this.vvvfModGain = this.ctx.createGain();
+        this.vvvfModGain.gain.setValueAtTime(14, now);
+
+        this.vvvfMod.connect(this.vvvfModGain);
+        this.vvvfModGain.connect(this.vvvfCarrier.frequency);
+
+        this.vvvfCarrier.connect(this.vvvfFilter);
+        this.vvvfHarmonic.connect(harmGain);
+        harmGain.connect(this.vvvfFilter);
+        this.vvvfFilter.connect(this.vvvfMaster);
+        this.vvvfMaster.connect(this.ctx.destination);
+
+        this.vvvfCarrier.start(now);
+        this.vvvfHarmonic.start(now);
+        this.vvvfMod.start(now);
+
+        // レール走行音（ホワイトノイズバッファ＋バンドパス/ローパス）
+        const bufferSize = this.ctx.sampleRate * 2;
+        const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          output[i] = Math.random() * 2 - 1;
+        }
+        const whiteNoise = this.ctx.createBufferSource();
+        whiteNoise.buffer = noiseBuffer;
+        whiteNoise.loop = true;
+
+        this.runNoiseFilter = this.ctx.createBiquadFilter();
+        this.runNoiseFilter.type = "bandpass";
+        this.runNoiseFilter.frequency.setValueAtTime(420, now);
+        this.runNoiseFilter.Q.setValueAtTime(0.85, now);
+
+        this.runNoiseGain = this.ctx.createGain();
+        this.runNoiseGain.gain.setValueAtTime(0.0001, now);
+
+        whiteNoise.connect(this.runNoiseFilter);
+        this.runNoiseFilter.connect(this.runNoiseGain);
+        this.runNoiseGain.connect(this.ctx.destination);
+        whiteNoise.start(now);
+
+        this.vvvfReady = true;
+      }
+
+      updateVvvfSound(active, speedKmh, notchVal, maxPower, mode) {
+        if (!this.ctx || !this.vvvfReady) return;
+        const now = this.ctx.currentTime;
+
+        if (!active) {
+          this.vvvfMaster.gain.setTargetAtTime(0.0001, now, 0.08);
+          this.runNoiseGain.gain.setTargetAtTime(0.0001, now, 0.08);
+          return;
+        }
+
+        const pRatio = notchVal > 0 ? notchVal / maxPower : 0;
+        const isShinkansen = mode === "shinkansen";
+
+        // 速度と力行ノッチに応じたVVVF基本周波数・非同期/同期トーン生成
+        let baseFreq = 95;
+        let modFreq = 16;
+        let modDepth = 12;
+        let bandName = "IDLE";
+
+        if (notchVal > 0) {
+          if (speedKmh < 18) {
+            // 起動〜低速非同期（特徴的なスイープ音）
+            baseFreq = (isShinkansen ? 165 : 115) + speedKmh * (isShinkansen ? 14 : 18) + notchVal * 12;
+            modFreq = 28 + speedKmh * 1.4;
+            modDepth = 26;
+            bandName = "ASYNC-LOW";
+          } else if (speedKmh < 55) {
+            // 中速非同期〜パルス切替
+            baseFreq = (isShinkansen ? 240 : 180) + (speedKmh - 18) * (isShinkansen ? 8.5 : 11.5) + notchVal * 10;
+            modFreq = 14 + pRatio * 14;
+            modDepth = 14;
+            bandName = "ASYNC-MID";
+          } else {
+            // 同期モード（速度比例の滑らかなインバータトーン）
+            baseFreq = (isShinkansen ? 320 : 240) + speedKmh * (isShinkansen ? 2.1 : 3.2) + notchVal * 8;
+            modFreq = 6;
+            modDepth = 4;
+            bandName = "SYNC-HIGH";
+          }
+        } else if (speedKmh > 0.5) {
+          // 惰行・制動時は残響／回生・電磁音成分を控えめに
+          baseFreq = Math.max(65, (isShinkansen ? 150 : 110) + speedKmh * 1.9);
+          modFreq = 5;
+          modDepth = 2;
+          bandName = notchVal < 0 ? "BRAKE-DECAY" : "COAST";
+        }
+
+        const clampedFreq = Math.min(1850, Math.max(55, baseFreq));
+        const vvvfGainVal = notchVal > 0
+          ? Math.min(0.09, 0.022 + pRatio * 0.055 + (speedKmh < 25 ? 0.015 : 0))
+          : (speedKmh > 1 ? 0.006 : 0.0001);
+
+        this.vvvfCarrier.frequency.setTargetAtTime(clampedFreq, now, 0.05);
+        this.vvvfHarmonic.frequency.setTargetAtTime(Math.min(2400, clampedFreq * 2), now, 0.05);
+        this.vvvfMod.frequency.setTargetAtTime(modFreq, now, 0.05);
+        this.vvvfModGain.gain.setTargetAtTime(modDepth, now, 0.05);
+        this.vvvfFilter.frequency.setTargetAtTime(Math.min(2600, 750 + clampedFreq * 1.2), now, 0.06);
+        this.vvvfMaster.gain.setTargetAtTime(vvvfGainVal, now, 0.06);
+
+        // レール走行ノイズ
+        const speedRatio = Math.min(1, speedKmh / (isShinkansen ? 260 : 110));
+        const noiseTarget = speedKmh > 0.4 ? Math.min(0.085, 0.005 + speedRatio * 0.075) : 0.0001;
+        this.runNoiseFilter.frequency.setTargetAtTime(240 + speedRatio * 950, now, 0.08);
+        this.runNoiseGain.gain.setTargetAtTime(noiseTarget, now, 0.08);
+
+        if (this.lastVvvfBand !== bandName) {
+          this.lastVvvfBand = bandName;
+          logger.logIfChanged("VVVF_SOUND_BAND", `${bandName} (${Math.round(clampedFreq)}Hz)`, "[VVVF-AUDIO] ");
         }
       }
 
@@ -409,7 +656,7 @@
 
     const audioEngine = new TrainAudioEngine();
 
-    // --- 車両ノッチ＆物理パラメータ ---
+    // --- 車両ノッチ＆強化物理パラメータ ---
     function getNotchSpec(mode) {
       if (mode === "shinkansen") {
         return {
@@ -419,10 +666,11 @@
           maxBrake: 13,
           maxSpeedKmh: 285,
           rotationalInertiaFactor: 1.07,
-          maxTractionAccelMps2: 0.78,
-          baseSpeedKmh: 145,
-          maxServiceDecelMps2: 1.05,
-          emergencyDecelMps2: 1.55,
+          maxTractionAccelMps2: 0.85,
+          baseSpeedKmh: 150,
+          maxServiceDecelMps2: 1.45,
+          emergencyDecelMps2: 2.25,
+          bcTimeConstSec: 0.18,
           davisA: 1.15,
           davisB: 0.0095,
           davisC: 0.00024,
@@ -436,10 +684,11 @@
         maxBrake: 8,
         maxSpeedKmh: 120,
         rotationalInertiaFactor: 1.08,
-        maxTractionAccelMps2: 0.92,
-        baseSpeedKmh: 48,
-        maxServiceDecelMps2: 1.18,
-        emergencyDecelMps2: 1.65,
+        maxTractionAccelMps2: 1.02,
+        baseSpeedKmh: 52,
+        maxServiceDecelMps2: 1.55,
+        emergencyDecelMps2: 2.45,
+        bcTimeConstSec: 0.16,
         davisA: 1.45,
         davisB: 0.015,
         davisC: 0.00042,
@@ -462,76 +711,41 @@
       return 0;
     }
 
-    // --- 路線・駅バリエーション定義（複線 / 複々線 / 1面2線 / 2面4線） ---
-    // 自列車は X = 0 の下り本線（1番線/2番線側）を走行
+    // --- 路線・駅・対向列車データ ---
     const stationsData = [
       {
-        id: "STA-1",
-        code: "OH-01",
-        name: "新相模大野",
-        kana: "しんさがみおおの",
-        prevName: "起点車庫",
-        nextName: "東林間中央",
-        layoutType: "2面4線（複々線・緩急接続）",
-        trackMode: "quad",
-        stopM: 680,
-        platformLen: 150,
-        dwellSec: 6.0,
-        lineColor: "#2563eb",
-        isTerminal: false,
-        cleared: false
+        id: "STA-1", code: "OH-01", name: "新相模大野", kana: "しんさがみおおの",
+        prevName: "起点車庫", nextName: "東林間中央", layoutType: "2面4線（複々線・緩急接続）",
+        trackMode: "quad", stopM: 680, platformLen: 150, dwellSec: 6.0,
+        lineColor: "#2563eb", isTerminal: false, cleared: false
       },
       {
-        id: "STA-2",
-        code: "OH-02",
-        name: "東林間中央",
-        kana: "ひがしりんかんちゅうおう",
-        prevName: "新相模大野",
-        nextName: "湘南藤沢",
-        layoutType: "1面2線（島式・複線）",
-        trackMode: "double",
-        stopM: 1620,
-        platformLen: 130,
-        dwellSec: 5.5,
-        lineColor: "#059669",
-        isTerminal: false,
-        cleared: false
+        id: "STA-2", code: "OH-02", name: "東林間中央", kana: "ひがしりんかんちゅうおう",
+        prevName: "新相模大野", nextName: "湘南藤沢", layoutType: "1面2線（島式・複線）",
+        trackMode: "double", stopM: 1620, platformLen: 130, dwellSec: 5.5,
+        lineColor: "#059669", isTerminal: false, cleared: false
       },
       {
-        id: "STA-3",
-        code: "OH-03",
-        name: "湘南藤沢",
-        kana: "しょうなんふじさわ",
-        prevName: "東林間中央",
-        nextName: "片瀬江ノ島",
-        layoutType: "2面4線（複々線・待避可能）",
-        trackMode: "quad",
-        stopM: 2620,
-        platformLen: 165,
-        dwellSec: 6.5,
-        lineColor: "#d97706",
-        isTerminal: false,
-        cleared: false
+        id: "STA-3", code: "OH-03", name: "湘南藤沢", kana: "しょうなんふじさわ",
+        prevName: "東林間中央", nextName: "片瀬江ノ島", layoutType: "2面4線（複々線・待避可能）",
+        trackMode: "quad", stopM: 2620, platformLen: 165, dwellSec: 6.5,
+        lineColor: "#d97706", isTerminal: false, cleared: false
       },
       {
-        id: "STA-4",
-        code: "OH-04",
-        name: "片瀬江ノ島",
-        kana: "かたせえのしま",
-        prevName: "湘南藤沢",
-        nextName: "終点（車止め）",
-        layoutType: "2面4線（頭端式ターミナル）",
-        trackMode: "quad",
-        stopM: 3650,
-        platformLen: 170,
-        dwellSec: 8.0,
-        lineColor: "#dc2626",
-        isTerminal: true,
-        cleared: false
+        id: "STA-4", code: "OH-04", name: "片瀬江ノ島", kana: "かたせえのしま",
+        prevName: "湘南藤沢", nextName: "終点（車止め）", layoutType: "2面4線（頭端式ターミナル）",
+        trackMode: "quad", stopM: 3650, platformLen: 170, dwellSec: 8.0,
+        lineColor: "#dc2626", isTerminal: true, cleared: false
       }
     ];
 
-    // 区間別の複線/複々線判定（zPos: 負方向が進行方向）
+    const oncomingTrainsData = [
+      { id: "UP-101", posM: 420, speedKmh: 78, cars: 6, bodyColor: 0x1d4ed8, stripeColor: 0x38bdf8 },
+      { id: "UP-102", posM: 1120, speedKmh: 85, cars: 8, bodyColor: 0x047857, stripeColor: 0x34d399 },
+      { id: "UP-103", posM: 1960, speedKmh: 72, cars: 6, bodyColor: 0xb45309, stripeColor: 0xfbbf24 },
+      { id: "UP-104", posM: 2950, speedKmh: 92, cars: 10, bodyColor: 0x1e40af, stripeColor: 0x60a5fa }
+    ];
+
     function getTrackLayoutAt(distM) {
       if (distM <= 980) return "複々線区間 (4線)";
       if (distM <= 2150) return "複線区間 (2線)";
@@ -563,7 +777,7 @@
       return 0;
     }
 
-    // --- 車上マイコン ---
+    // --- 車上マイコン（強化物理演算＋BC圧力応答＋粘着/制動効率） ---
     class TrainMicrocontroller {
       constructor() {
         this.cycleCount = 0;
@@ -572,6 +786,7 @@
         this.atcIntervention = false;
         this.emergencyStopActive = false;
         this.bcPressureKpa = 0;
+        this.effectiveBrakeRatio = 0;
         this.lineVoltageV = 1500;
         this.inverterHz = 0;
         this.netAccelMps2 = 0;
@@ -589,7 +804,7 @@
         const nextSignal = signalsData.find((sig) => sig.posM >= state.distanceM - 5);
         if (nextSignal) {
           const distToSig = nextSignal.posM - state.distanceM;
-          if (state.stationPhase === "DOORS_OPEN" || state.stationPhase === "BOARDING" || nextStation.isTerminal && remainToStationM <= 15) {
+          if (state.stationPhase === "DOORS_OPEN" || state.stationPhase === "BOARDING" || (nextStation.isTerminal && remainToStationM <= 15)) {
             nextSignal.aspect = "R";
             nextSignal.limitKmh = 0;
           } else if (state.stationPhase === "READY_TO_DEPART") {
@@ -614,7 +829,7 @@
 
         let effectiveNotch = state.notch;
         if (doorsLocked) {
-          if (!effectiveNotch.startsWith("B")) effectiveNotch = "B4";
+          if (!effectiveNotch.startsWith("B")) effectiveNotch = `B${Math.min(spec.maxBrake, 5)}`;
         } else if (this.atcIntervention && effectiveNotch.startsWith("P")) {
           effectiveNotch = `B${Math.max(1, spec.maxBrake - 1)}`;
         }
@@ -622,49 +837,67 @@
         const nVal = parseNotchValue(effectiveNotch, spec);
         this.emergencyStopActive = nVal <= -spec.maxBrake;
 
-        const vKmh = state.speedKmh;
-        const vMs = vKmh / 3.6;
+        let targetBrakeRatio = 0;
+        if (nVal < 0) {
+          if (this.emergencyStopActive) {
+            targetBrakeRatio = 1.0;
+          } else {
+            const serviceSteps = Math.max(1, spec.maxBrake - 1);
+            const rawRatio = Math.abs(nVal) / serviceSteps;
+            targetBrakeRatio = Math.min(0.88, Math.pow(rawRatio, 0.85) * 0.88);
+          }
+        }
 
-        const rNperTon = vKmh > 0.05 ? (spec.davisA + spec.davisB * vKmh + spec.davisC * vKmh * vKmh) : 0;
-        this.resistanceNperTon = rNperTon;
-        const rollingAeroDecel = (rNperTon / 1000) / spec.rotationalInertiaFactor;
+        const alpha = 1 - Math.exp(-dtSec / spec.bcTimeConstSec);
+        this.effectiveBrakeRatio += (targetBrakeRatio - this.effectiveBrakeRatio) * alpha;
+        if (Math.abs(targetBrakeRatio - this.effectiveBrakeRatio) < 0.002) {
+          this.effectiveBrakeRatio = targetBrakeRatio;
+        }
+        this.bcPressureKpa = Math.round(this.effectiveBrakeRatio * 650);
+
+        const subSteps = 2;
+        const subDt = dtSec / subSteps;
 
         this.gradePermille = getGradePermilleAt(state.distanceM);
         const gradeAccel = -((this.gradePermille / 1000) * 9.80665) / spec.rotationalInertiaFactor;
 
-        let tractionOrBrakeAccel = 0;
-        if (nVal > 0) {
-          const powerRatio = nVal / spec.maxPower;
-          const speedDropFactor = vKmh <= spec.baseSpeedKmh ? 1.0 : Math.max(0.28, spec.baseSpeedKmh / vKmh);
-          tractionOrBrakeAccel = spec.maxTractionAccelMps2 * powerRatio * speedDropFactor;
-        } else if (nVal < 0) {
-          if (this.emergencyStopActive) {
-            tractionOrBrakeAccel = -spec.emergencyDecelMps2;
-          } else {
-            const serviceSteps = Math.max(1, spec.maxBrake - 1);
-            const brakeRatio = Math.abs(nVal) / serviceSteps;
-            tractionOrBrakeAccel = -spec.maxServiceDecelMps2 * brakeRatio;
+        for (let s = 0; s < subSteps; s++) {
+          const vKmh = state.speedKmh;
+          const vMs = vKmh / 3.6;
+
+          const rNperTon = vKmh > 0.05 ? (spec.davisA + spec.davisB * vKmh + spec.davisC * vKmh * vKmh) : 0;
+          this.resistanceNperTon = rNperTon;
+          const rollingAeroDecel = (rNperTon / 1000) / spec.rotationalInertiaFactor;
+
+          let forceAccel = 0;
+          if (nVal > 0 && this.effectiveBrakeRatio < 0.05) {
+            const powerRatio = nVal / spec.maxPower;
+            const speedDropFactor = vKmh <= spec.baseSpeedKmh ? 1.0 : Math.max(0.28, spec.baseSpeedKmh / vKmh);
+            forceAccel = spec.maxTractionAccelMps2 * powerRatio * speedDropFactor;
+          } else if (this.effectiveBrakeRatio > 0.001) {
+            const lowSpeedGrip = vKmh < 20 ? 1.15 : 1.0;
+            const maxDecel = this.emergencyStopActive ? spec.emergencyDecelMps2 : spec.maxServiceDecelMps2;
+            forceAccel = -maxDecel * this.effectiveBrakeRatio * lowSpeedGrip;
           }
+
+          let totalAccel = forceAccel - rollingAeroDecel + gradeAccel;
+          if (vMs <= 0.001 && nVal <= 0 && Math.abs(gradeAccel) < 0.15) {
+            totalAccel = 0;
+            state.speedKmh = 0;
+          } else {
+            const nextVms = Math.max(0, vMs + totalAccel * subDt);
+            state.speedKmh = Math.min(spec.maxSpeedKmh, nextVms * 3.6);
+            state.distanceM += ((vMs + nextVms) * 0.5) * subDt;
+          }
+          this.netAccelMps2 = totalAccel;
         }
 
-        let totalAccel = tractionOrBrakeAccel - rollingAeroDecel + gradeAccel;
-        if (vMs <= 0.001 && nVal <= 0 && Math.abs(gradeAccel) < 0.15) {
-          totalAccel = 0;
-        }
-
-        this.netAccelMps2 = totalAccel;
-        const nextVms = Math.max(0, vMs + totalAccel * dtSec);
-        state.speedKmh = Math.min(spec.maxSpeedKmh, nextVms * 3.6);
-        state.distanceM += ((vMs + nextVms) * 0.5) * dtSec;
-
-        // 終点車止め衝突防止（物理リミット）
         const terminalStopLimit = stationsData[stationsData.length - 1].stopM + 12;
         if (state.distanceM >= terminalStopLimit) {
           state.distanceM = terminalStopLimit;
           state.speedKmh = 0;
         }
 
-        // 駅停車アクション判定
         if (!nextStation.cleared) {
           const stopErrorM = state.distanceM - nextStation.stopM;
           if (Math.abs(stopErrorM) <= 4.5 && state.speedKmh < 0.4) {
@@ -691,10 +924,8 @@
           }
         }
 
-        const brakeIntensity = nVal < 0 ? Math.min(1, Math.abs(totalAccel) / spec.emergencyDecelMps2) : 0;
-        this.bcPressureKpa = nVal < 0 ? Math.round(brakeIntensity * 640) : Math.max(0, this.bcPressureKpa - 55);
         this.inverterHz = nVal > 0 ? +(state.speedKmh * 0.65 + nVal * 5.5).toFixed(1) : +(state.speedKmh * 0.38).toFixed(1);
-        this.lineVoltageV = Math.round(spec.lineVoltageV - (nVal > 0 ? totalAccel * 55 : 0));
+        this.lineVoltageV = Math.round(spec.lineVoltageV - (nVal > 0 ? Math.max(0, this.netAccelMps2) * 55 : 0));
 
         logger.logIfChanged("TRACK_CORRIDOR", getTrackLayoutAt(state.distanceM), "[TRACK] ");
         logger.logIfChanged("SIG_ASPECT", this.activeSignalAspect, "[SIGNAL] ");
@@ -743,8 +974,13 @@
 
     const startOverlay = document.getElementById("start-overlay");
     const settingsModal = document.getElementById("settings-modal");
-    const driveControls = document.getElementById("drive-controls");
+    const masterControllerUnit = document.getElementById("master-controller-unit");
     const topQuickSettings = document.getElementById("top-quick-settings");
+
+    const mcTrack = document.getElementById("mc-track");
+    const mcHandle = document.getElementById("mc-handle");
+    const scaleTop = document.getElementById("scale-top");
+    const scaleBottom = document.getElementById("scale-bottom");
 
     const optTrainMode = document.getElementById("opt-train-mode");
     const optMaxFps = document.getElementById("opt-max-fps");
@@ -758,6 +994,79 @@
     const valRenderDist = document.getElementById("val-render-dist");
     const valSimDist = document.getElementById("val-sim-dist");
 
+    // --- 縦スライドマスコン表示同期＆ドラッグ制御 ---
+    function syncMasterControllerUI() {
+      scaleTop.textContent = `P${currentSpec.maxPower}`;
+      scaleBottom.textContent = `B${currentSpec.maxBrake}`;
+
+      const idx = notchList.indexOf(gameState.notch);
+      const safeIdx = idx === -1 ? notchList.indexOf("N") : idx;
+      const ratioFromTop = notchList.length > 1 ? 1 - safeIdx / (notchList.length - 1) : 0.5;
+
+      const trackHeight = mcTrack.clientHeight || 220;
+      const handleHeight = mcHandle.clientHeight || 34;
+      const travelRange = Math.max(10, trackHeight - handleHeight - 8);
+      const topPx = 4 + ratioFromTop * travelRange;
+
+      mcHandle.style.top = `${topPx}px`;
+      mcHandle.textContent = gameState.notch;
+
+      if (gameState.notch.startsWith("P")) {
+        mcHandle.style.background = "linear-gradient(180deg, #38bdf8, #0369a1)";
+        mcHandle.style.borderColor = "#bae6fd";
+      } else if (gameState.notch.startsWith("B")) {
+        mcHandle.style.background = "linear-gradient(180deg, #f87171, #991b1b)";
+        mcHandle.style.borderColor = "#fecaca";
+      } else {
+        mcHandle.style.background = "linear-gradient(180deg, #34d399, #065f46)";
+        mcHandle.style.borderColor = "#a7f3d0";
+      }
+    }
+
+    function setNotchFromPointerY(clientY) {
+      if (!gameState.started) return;
+      const rect = mcTrack.getBoundingClientRect();
+      const handleHeight = mcHandle.clientHeight || 34;
+      const minY = rect.top + 4 + handleHeight * 0.5;
+      const maxY = rect.bottom - 4 - handleHeight * 0.5;
+      const clampedY = Math.max(minY, Math.min(maxY, clientY));
+      const ratioFromTop = (clampedY - minY) / Math.max(1, maxY - minY); // 0 = 上(最大力行), 1 = 下(最大ブレーキ)
+
+      const rawIdx = Math.round((1 - ratioFromTop) * (notchList.length - 1));
+      const nextIdx = Math.max(0, Math.min(notchList.length - 1, rawIdx));
+      const nextNotch = notchList[nextIdx];
+
+      if (nextNotch !== gameState.notch) {
+        gameState.notch = nextNotch;
+        if (gameState.stationPhase === "READY_TO_DEPART" && gameState.notch.startsWith("P")) {
+          gameState.stationPhase = "RUNNING";
+        }
+        syncMasterControllerUI();
+        logger.logIfChanged("NOTCH_SLIDE", gameState.notch, "[MC-SLIDE] ");
+      }
+    }
+
+    let isDraggingMc = false;
+    mcTrack.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      audioEngine.ensureCtx();
+      isDraggingMc = true;
+      mcTrack.setPointerCapture(e.pointerId);
+      setNotchFromPointerY(e.clientY);
+    });
+    mcTrack.addEventListener("pointermove", (e) => {
+      if (!isDraggingMc) return;
+      setNotchFromPointerY(e.clientY);
+    });
+    mcTrack.addEventListener("pointerup", (e) => {
+      if (!isDraggingMc) return;
+      isDraggingMc = false;
+      try { mcTrack.releasePointerCapture(e.pointerId); } catch (_) {}
+    });
+    mcTrack.addEventListener("pointercancel", () => {
+      isDraggingMc = false;
+    });
+
     // --- テクスチャ生成 ---
     function createStationSignTexture(sta) {
       const c = document.createElement("canvas");
@@ -765,18 +1074,15 @@
       c.height = 192;
       const g = c.getContext("2d");
 
-      // 白地駅名標ベース
       g.fillStyle = "#f8fafc";
       g.fillRect(0, 0, 512, 192);
       g.strokeStyle = "#0f172a";
       g.lineWidth = 8;
       g.strokeRect(4, 4, 504, 184);
 
-      // 路線カラー帯
       g.fillStyle = sta.lineColor;
       g.fillRect(14, 114, 484, 24);
 
-      // 駅ナンバリングバッジ
       g.fillStyle = sta.lineColor;
       g.fillRect(24, 18, 88, 34);
       g.fillStyle = "#ffffff";
@@ -784,7 +1090,6 @@
       g.textAlign = "center";
       g.fillText(sta.code, 68, 41);
 
-      // 駅名（漢字＆ひらがな）
       g.fillStyle = "#0f172a";
       g.font = "bold 46px sans-serif";
       g.fillText(sta.name, 275, 64);
@@ -793,7 +1098,6 @@
       g.font = "bold 20px sans-serif";
       g.fillText(sta.kana, 275, 98);
 
-      // 前駅・次駅表示
       g.fillStyle = "#ffffff";
       g.font = "bold 15px sans-serif";
       g.textAlign = "left";
@@ -801,7 +1105,6 @@
       g.textAlign = "right";
       g.fillText(`${sta.nextName} ▶`, 488, 131);
 
-      // ホーム配線種別ラベル
       g.fillStyle = "#1e293b";
       g.font = "bold 17px monospace";
       g.textAlign = "center";
@@ -832,7 +1135,7 @@
       return tex;
     }
 
-    function createBallastTexture(repeatX = 6, repeatY = 520) {
+    function createBallastTexture(repeatX = 3, repeatY = 520) {
       const c = document.createElement("canvas");
       c.width = 128;
       c.height = 128;
@@ -868,7 +1171,6 @@
     scene.add(sunLight);
     scene.add(new THREE.HemisphereLight(0xbae6fd, 0x3f6212, 0.9));
 
-    // 広大な地面
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(1400, 4400),
       new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.95 })
@@ -881,12 +1183,6 @@
     const sleeperGeo = new THREE.BoxGeometry(2.35, 0.12, 0.34);
     const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.9 });
 
-    // --- 複線・複々線レール敷設ヘルパー ---
-    // 線路X座標定義:
-    //   X = 0.0   : 下り急行/本線（自列車走行線）
-    //   X = 11.4  : 下り緩行/待避線（2面4線駅では島式ホームの反対側）
-    //   X = -4.2  : 上り急行/本線
-    //   X = -15.6 : 上り緩行/待避線（複々線区間）
     function addTrackLine(trackCenterX, zStart, zEnd) {
       const length = Math.abs(zEnd - zStart);
       const midZ = (zStart + zEnd) * 0.5;
@@ -906,18 +1202,13 @@
       }
     }
 
-    // 1) 自列車走行線（下り本線 X=0）: 全区間 0m 〜 3800m
-    addTrackLine(0.0, 30, -3800);
-    // 2) 上り本線（X=-4.2）: 全区間 0m 〜 3800m（常時複線以上）
-    addTrackLine(-4.2, 30, -3800);
-    // 3) 複々線区間①（0m 〜 980m: 新相模大野 2面4線含む）
-    addTrackLine(11.4, 30, -980);
-    addTrackLine(-15.6, 30, -980);
-    // 4) 複々線区間②（2150m 〜 3800m: 湘南藤沢・片瀬江ノ島 2面4線含む）
+    addTrackLine(0.0, 60, -3800);
+    addTrackLine(-4.2, 60, -3800);
+    addTrackLine(11.4, 60, -980);
+    addTrackLine(-15.6, 60, -980);
     addTrackLine(11.4, -2150, -3800);
     addTrackLine(-15.6, -2150, -3800);
 
-    // 遠景の山並み
     const mountainMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92, flatShading: true });
     for (let i = 0; i < 36; i++) {
       const radius = 58 + (i % 4) * 22;
@@ -928,7 +1219,46 @@
       scene.add(cone);
     }
 
-    // 沿線オブジェクト群
+    const oncomingMeshes = oncomingTrainsData.map((ot) => {
+      const trainRoot = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: ot.bodyColor, roughness: 0.35, metalness: 0.3 });
+      const stripeMat = new THREE.MeshStandardMaterial({ color: ot.stripeColor, roughness: 0.3 });
+      const windowMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.8 });
+      const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+      const carLen = 17.5;
+      const carGap = 1.2;
+      for (let c = 0; c < ot.cars; c++) {
+        const carGroup = new THREE.Group();
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, carLen), bodyMat);
+        hull.position.set(0, 1.65, 0);
+        carGroup.add(hull);
+
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.32, carLen), stripeMat);
+        stripe.position.set(0, 2.25, 0);
+        carGroup.add(stripe);
+
+        const winBand = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.65, carLen * 0.86), windowMat);
+        winBand.position.set(0, 1.55, 0);
+        carGroup.add(winBand);
+
+        if (c === 0) {
+          for (const lx of [-0.75, 0.75]) {
+            const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), headLightMat);
+            lamp.position.set(lx, 1.05, carLen * 0.5 + 0.05);
+            carGroup.add(lamp);
+          }
+        }
+
+        carGroup.position.set(0, 0, c * (carLen + carGap));
+        trainRoot.add(carGroup);
+      }
+
+      trainRoot.position.set(-4.2, 0, -ot.posM);
+      scene.add(trainRoot);
+      return { data: ot, group: trainRoot };
+    });
+
     const sceneryItems = [];
     const polePostGeo = new THREE.BoxGeometry(0.24, 7.0, 0.24);
     const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.6, roughness: 0.4 });
@@ -974,7 +1304,6 @@
       return g;
     }
 
-    // 複線・複々線対応門型架線柱
     function makeGantryPole(zPos, isQuad) {
       const g = new THREE.Group();
       const leftX = isQuad ? -18.2 : -6.8;
@@ -1041,7 +1370,6 @@
       }
     }
 
-    // --- リアル駅ビルド（1面2線 / 2面4線 / 駅名標 / 柱 / 上屋 / 黄色い点字ブロック / 停止位置標識 / 終点車止め） ---
     const deckMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.78 });
     const yellowLineMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
     const canopyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
@@ -1051,12 +1379,10 @@
     function buildIslandPlatform(group, centerX, width, stopM, platformLen, signTex) {
       const centerZ = -stopM + platformLen * 0.35;
 
-      // ホーム本体
       const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 1.15, platformLen), deckMat);
       deck.position.set(centerX, 0.57, centerZ);
       group.add(deck);
 
-      // 左右両側の黄色い点字ブロックライン
       const halfW = width * 0.5;
       for (const edgeSign of [-1, 1]) {
         const yLine = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, platformLen), yellowLineMat);
@@ -1064,13 +1390,11 @@
         group.add(yLine);
       }
 
-      // ホーム上屋（屋根）
       const canopyLen = platformLen * 0.72;
       const canopy = new THREE.Mesh(new THREE.BoxGeometry(width - 0.4, 0.24, canopyLen), canopyMat);
       canopy.position.set(centerX, 4.45, centerZ);
       group.add(canopy);
 
-      // 上屋支柱＆ベンチ
       for (let dz = -canopyLen * 0.42; dz <= canopyLen * 0.42; dz += 22) {
         const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.3, 8), pillarMat);
         pillar.position.set(centerX, 2.8, centerZ + dz);
@@ -1081,7 +1405,6 @@
         group.add(bench);
       }
 
-      // 吊り下げ式 駅名標（手前側・中央側・停止位置付近の3箇所）
       const signMat = new THREE.MeshBasicMaterial({ map: signTex });
       const signBoardGeo = new THREE.BoxGeometry(3.4, 1.25, 0.12);
       const signOffsetsZ = [platformLen * 0.25, 0, -platformLen * 0.25];
@@ -1097,17 +1420,10 @@
       const signTex = createStationSignTexture(sta);
 
       if (sta.trackMode === "quad") {
-        // 2面4線（複々線）:
-        //   下り島式ホーム: X = 5.7 (幅 7.6m) → 左が X=0 下り本線、右が X=11.4 下り緩行/待避線
-        //   上り島式ホーム: X = -9.9 (幅 7.6m) → 右が X=-4.2 上り本線、左が X=-15.6 上り緩行/待避線
         buildIslandPlatform(g, 5.7, 7.6, sta.stopM, sta.platformLen, signTex);
         buildIslandPlatform(g, -9.9, 7.6, sta.stopM, sta.platformLen, signTex);
       } else {
-        // 1面2線（複線・島式）:
-        //   上下共用島式ホーム: X = -2.1 (幅 2.4m狭小〜標準島式、自列車X=0と上りX=-4.2の間)
-        //   さらに視認性を高めるため外側に駅舎建屋と大型駅名標も設置
         buildIslandPlatform(g, -2.1, 2.4, sta.stopM, sta.platformLen, signTex);
-
         const stationHouse = new THREE.Mesh(
           new THREE.BoxGeometry(5.5, 4.6, 26),
           new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 })
@@ -1124,7 +1440,6 @@
         g.add(bigSign);
       }
 
-      // 停止位置目標標識（自列車 X=0 の左側/ホーム端）
       const stopPost = new THREE.Mesh(
         new THREE.BoxGeometry(0.45, 2.35, 0.45),
         new THREE.MeshStandardMaterial({ color: 0xef4444 })
@@ -1132,7 +1447,6 @@
       stopPost.position.set(1.75, 1.72, -sta.stopM);
       g.add(stopPost);
 
-      // 終点駅（片瀬江ノ島）には車止め（バッファストップ）を設置
       if (sta.isTerminal) {
         const bufferStop = new THREE.Mesh(
           new THREE.BoxGeometry(2.6, 1.3, 1.2),
@@ -1145,7 +1459,6 @@
       scene.add(g);
     });
 
-    // --- 3D 信号機メッシュ ---
     const signalMeshes = signalsData.map((sig) => {
       const g = new THREE.Group();
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 5.2, 8), steelMat);
@@ -1177,7 +1490,6 @@
       return { data: sig, group: g, lampG, lampY, lampR };
     });
 
-    // --- 3D 踏切メッシュ ---
     const crossingMeshes = crossingsData.map((xing) => {
       const g = new THREE.Group();
 
@@ -1221,7 +1533,6 @@
       return { data: xing, group: g, barPivot, flasherL, flasherR };
     });
 
-    // 電車グループ（運転台視点）
     const trainGroup = new THREE.Group();
     camera.position.set(-0.65, 2.35, -1.2);
     trainGroup.add(camera);
@@ -1268,6 +1579,8 @@
       valRenderDist.textContent = `${settings.renderDist} m`;
       valSimDist.textContent = `${settings.simDist} m`;
 
+      syncMasterControllerUI();
+
       logger.logIfChanged("TRAIN_MODE", settings.trainMode, "[SETTING] ");
       logger.logIfChanged("MAX_FPS", settings.maxFps, "[SETTING] ");
       logger.logIfChanged("QUALITY", settings.quality, "[SETTING] ");
@@ -1275,8 +1588,8 @@
       logger.logIfChanged("SIM_DIST", settings.simDist, "[SETTING] ");
     }
 
-    // --- 2D運転台＆計器・駅名/配線HUD描画 (z-index: 10) ---
-    function drawCabAndMeters(activeSimCount) {
+    // --- 2D運転台＆計器・対向列車情報描画 (z-index: 10) ---
+    function drawCabAndMeters(activeSimCount, nearestOncomingInfo) {
       const w = canvasUi.width;
       const h = canvasUi.height;
       ctxUi.clearRect(0, 0, w, h);
@@ -1285,7 +1598,6 @@
 
       const deskTopY = h * 0.72;
 
-      // 運転席ピラー
       ctxUi.fillStyle = "#111827";
       ctxUi.beginPath();
       ctxUi.moveTo(0, 0);
@@ -1304,7 +1616,6 @@
       ctxUi.fillStyle = "rgba(15, 23, 42, 0.74)";
       ctxUi.fillRect(0, 0, w, 34);
 
-      // 運転台コンソール
       const grad = ctxUi.createLinearGradient(0, deskTopY, 0, h);
       grad.addColorStop(0, "#1e293b");
       grad.addColorStop(1, "#090d16");
@@ -1318,10 +1629,9 @@
       ctxUi.lineTo(w, deskTopY);
       ctxUi.stroke();
 
-      // 左上：物理演算＆路線配線＆駅情報パネル
       ctxUi.fillStyle = "rgba(2, 6, 23, 0.82)";
       ctxUi.beginPath();
-      ctxUi.roundRect(14, 44, 410, 162, 8);
+      ctxUi.roundRect(14, 44, 430, 178, 8);
       ctxUi.fill();
 
       const nextStation = stationsData.find((s) => !s.cleared) || stationsData[stationsData.length - 1];
@@ -1362,9 +1672,11 @@
       ctxUi.fillText(statusBanner, 24, 158);
 
       ctxUi.fillStyle = "#cbd5e1";
-      ctxUi.fillText(`VVVF:${mcu.inverterHz}Hz | BC圧:${mcu.bcPressureKpa}kPa | ${mcu.lineVoltageV}V`, 24, 182);
+      ctxUi.fillText(`BC圧:${mcu.bcPressureKpa}kPa (${Math.round(mcu.effectiveBrakeRatio * 100)}%) | VVVF:${mcu.inverterHz}Hz | ${mcu.lineVoltageV}V`, 24, 182);
 
-      // 中央：速度計＆閉塞信号灯＆戸閉灯
+      ctxUi.fillStyle = "#f472b6";
+      ctxUi.fillText(nearestOncomingInfo, 24, 206);
+
       const centerX = w * 0.42;
       const meterY = deskTopY + 14;
       ctxUi.fillStyle = "#020617";
@@ -1395,7 +1707,6 @@
       ctxUi.fillStyle = "#ffffff";
       ctxUi.fillText(gameState.doorsOpen ? "戸開・発車不可" : "戸閉灯 点灯", centerX + 48, meterY + 55);
 
-      // 運転台左：ノッチ段数＆急停車状態
       ctxUi.fillStyle = "#0f172a";
       ctxUi.fillRect(24, deskTopY + 18, 220, 62);
       ctxUi.strokeStyle = "#475569";
@@ -1441,8 +1752,9 @@
       audioEngine.ensureCtx();
       gameState.started = true;
       startOverlay.style.display = "none";
-      driveControls.style.display = "flex";
+      masterControllerUnit.style.display = "flex";
       topQuickSettings.style.display = "flex";
+      syncMasterControllerUI();
       logger.logIfChanged("GAME_STATE", "RUNNING", "[DOM] ");
     }
 
@@ -1455,10 +1767,17 @@
       gameState.stationPhase = "RUNNING";
       gameState.dwellTimerSec = 0;
       gameState.bellPlayed = false;
+      mcu.effectiveBrakeRatio = 0;
+      mcu.bcPressureKpa = 0;
+      mcu.cycleCount = 0;
       stationsData.forEach((s) => { s.cleared = false; });
       crossingsData.forEach((x) => { x.active = false; });
-      mcu.cycleCount = 0;
+      oncomingTrainsData[0].posM = 420;
+      oncomingTrainsData[1].posM = 1120;
+      oncomingTrainsData[2].posM = 1960;
+      oncomingTrainsData[3].posM = 2950;
       trainGroup.position.z = 0;
+      syncMasterControllerUI();
       logger.logIfChanged("SIM_RESET", Date.now() % 10000, "[DOM] ");
     }
 
@@ -1490,6 +1809,7 @@
     }
 
     function stepNotch(delta) {
+      audioEngine.ensureCtx();
       const idx = notchList.indexOf(gameState.notch);
       const safeIdx = idx === -1 ? notchList.indexOf("N") : idx;
       const nextIdx = Math.max(0, Math.min(notchList.length - 1, safeIdx + delta));
@@ -1497,6 +1817,7 @@
       if (gameState.stationPhase === "READY_TO_DEPART" && gameState.notch.startsWith("P")) {
         gameState.stationPhase = "RUNNING";
       }
+      syncMasterControllerUI();
       logger.logIfChanged("NOTCH_CMD", gameState.notch, "[DRIVE] ");
     }
 
@@ -1528,7 +1849,9 @@
     document.getElementById("btn-door").addEventListener("click", toggleStationDoors);
     document.getElementById("btn-accel").addEventListener("click", () => stepNotch(1));
     document.getElementById("btn-neutral").addEventListener("click", () => {
+      audioEngine.ensureCtx();
       gameState.notch = "N";
+      syncMasterControllerUI();
       logger.logIfChanged("NOTCH_CMD", "N", "[DRIVE] ");
     });
     document.getElementById("btn-brake").addEventListener("click", () => stepNotch(-1));
@@ -1549,7 +1872,9 @@
       if (!gameState.started) return;
       if (e.key === "w" || e.key === "W" || e.key === "ArrowUp") stepNotch(1);
       else if (e.key === "s" || e.key === "S" || e.key === "ArrowDown") {
+        audioEngine.ensureCtx();
         gameState.notch = "N";
+        syncMasterControllerUI();
         logger.logIfChanged("NOTCH_CMD", "N", "[DRIVE] ");
       } else if (e.key === "b" || e.key === "B" || e.key === " ") stepNotch(-1);
       else if (e.key === "d" || e.key === "D") toggleStationDoors();
@@ -1591,9 +1916,49 @@
         gameState.effectiveNotch = mcu.step(dtSec, gameState, currentSpec);
         trainGroup.position.z = -gameState.distanceM;
         camera.lookAt(0, 2.15, -gameState.distanceM - 55);
+
+        const effVal = parseNotchValue(gameState.effectiveNotch, currentSpec);
+        audioEngine.updateVvvfSound(true, gameState.speedKmh, effVal, currentSpec.maxPower, currentSpec.mode);
+      } else {
+        audioEngine.updateVvvfSound(false, 0, 0, currentSpec.maxPower, currentSpec.mode);
       }
 
-      // 信号機灯火更新
+      let activeSimCount = 0;
+      let nearestOncomingInfo = "対向列車: 監視中";
+      let minOncomingGapM = Infinity;
+
+      for (let i = 0; i < oncomingMeshes.length; i++) {
+        const om = oncomingMeshes[i];
+        const d = om.data;
+
+        if (gameState.started) {
+          d.posM -= (d.speedKmh / 3.6) * dtSec;
+          if (d.posM < gameState.distanceM - 160) {
+            d.posM = gameState.distanceM + 1450 + i * 320;
+          }
+        }
+
+        om.group.position.z = -d.posM;
+        const gapM = d.posM - gameState.distanceM;
+        const absGapM = Math.abs(gapM);
+
+        if (absGapM <= settings.simDist) {
+          activeSimCount++;
+        }
+        om.group.visible = absGapM <= settings.renderDist;
+
+        if (gapM >= -40 && gapM < minOncomingGapM) {
+          minOncomingGapM = gapM;
+          nearestOncomingInfo = gapM >= 0
+            ? `対向 ${d.id} (${d.cars}両/${d.speedKmh}km/h) 接近中: ${gapM.toFixed(0)}m先`
+            : `対向 ${d.id} すれ違い通過 (${Math.abs(gapM).toFixed(0)}m後方)`;
+        }
+
+        if (absGapM < 12) {
+          logger.logIfChanged(`PASS_${d.id}`, `at_${Math.round(gameState.distanceM)}m`, "[ONCOMING] ");
+        }
+      }
+
       for (let i = 0; i < signalMeshes.length; i++) {
         const sm = signalMeshes[i];
         const dist = Math.abs(sm.data.posM - gameState.distanceM);
@@ -1603,7 +1968,6 @@
         sm.lampR.material.color.setHex(sm.data.aspect === "R" ? 0xef4444 : 0x1e293b);
       }
 
-      // 踏切遮断機＆警報フラッシャー更新
       const blink = Math.floor(now / 260) % 2 === 0;
       for (let i = 0; i < crossingMeshes.length; i++) {
         const cm = crossingMeshes[i];
@@ -1633,8 +1997,6 @@
         }
       }
 
-      // 沿線ストラクチャの演算・描画距離制御
-      let activeSimCount = 0;
       const trainZ = trainGroup.position.z;
       for (let i = 0; i < sceneryItems.length; i++) {
         const item = sceneryItems[i];
@@ -1653,10 +2015,10 @@
 
       renderer.render(scene, camera);
       logger.updatePerf(now, renderer, activeSimCount);
-      drawCabAndMeters(activeSimCount);
+      drawCabAndMeters(activeSimCount, nearestOncomingInfo);
     }
 
-    console.log("[SYSTEM] 駅名標・複線/複々線・1面2線/2面4線 3D電車運転シミュレーター起動！");
+    console.log("[SYSTEM] 縦スライドマスコン＆VVVF音合成 3D電車運転シミュレーター起動！");
     requestAnimationFrame(animate);
   </script>
 </body>
