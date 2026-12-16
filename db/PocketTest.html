@@ -1,12 +1,12 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>リアル経営＆人生3Dシミュレーター（Gemini programming隊）</title>
-  <meta name="description" content="3本線メニューで表示切替可能。起業・審査・雇用・本社移転・全職種・倉庫＆売却・税＆維持費・夜間/国外逃亡まで組み込んだ3D経営シミュレーション" />
-  <meta name="keywords" content="Three.js,経営シミュレーション,3D,メモリ工場,半導体工場,本社移転,雇用,リアル" />
+  <meta name="description" content="3本線メニュー・ログ個別非表示・メニュー全体スワイプ開閉に対応したリアル3D経営シミュレーション" />
+  <meta name="keywords" content="Three.js,経営シミュレーション,3D,メモリ工場,半導体工場,本社移転,雇用,スワイプUI" />
+  <meta name="author" content="カカオマメ / Gemini programming隊" />
   <link rel="icon" href="https://kakaomames.github.io/rei/logo.png" />
   <style>
     * { box-sizing: border-box; }
@@ -43,43 +43,48 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      background: rgba(15, 22, 33, 0.86);
-      border: 1px solid rgba(135, 175, 225, 0.28);
+      gap: 6px;
+      background: rgba(15, 22, 33, 0.88);
+      border: 1px solid rgba(135, 175, 225, 0.3);
       border-radius: 10px;
-      padding: 8px 12px;
+      padding: 8px 10px;
       backdrop-filter: blur(6px);
-      z-index: 20;
+      z-index: 25;
+      touch-action: pan-x;
     }
     .drawer-left {
       position: fixed;
-      top: 62px;
+      top: 64px;
       left: 10px;
       width: 330px;
       max-width: calc(100vw - 20px);
-      max-height: calc(100vh - 225px);
+      max-height: calc(100vh - 230px);
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
       pointer-events: auto;
       display: flex;
       flex-direction: column;
       gap: 10px;
-      z-index: 15;
-      transition: transform 0.2s ease, opacity 0.2s ease;
+      z-index: 20;
+      transition: transform 0.22s ease, opacity 0.22s ease;
     }
     .drawer-right {
       position: fixed;
-      top: 62px;
+      top: 64px;
       right: 10px;
       width: 345px;
       max-width: calc(100vw - 20px);
-      max-height: calc(100vh - 225px);
+      max-height: calc(100vh - 230px);
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
       pointer-events: auto;
       display: flex;
       flex-direction: column;
       gap: 10px;
-      z-index: 15;
-      transition: transform 0.2s ease, opacity 0.2s ease;
+      z-index: 20;
+      transition: transform 0.22s ease, opacity 0.22s ease;
     }
     .drawer-bottom {
       position: fixed;
@@ -88,24 +93,46 @@
       bottom: 10px;
       max-height: 145px;
       pointer-events: auto;
-      z-index: 15;
-      transition: transform 0.2s ease, opacity 0.2s ease;
+      touch-action: pan-y;
+      z-index: 20;
+      transition: transform 0.22s ease, opacity 0.22s ease;
     }
-    .hidden-ui {
+    .hidden-left {
       opacity: 0;
       pointer-events: none !important;
-      transform: translateY(8px);
+      transform: translateX(-110%);
     }
+    .hidden-right {
+      opacity: 0;
+      pointer-events: none !important;
+      transform: translateX(110%);
+    }
+    .hidden-bottom {
+      opacity: 0;
+      pointer-events: none !important;
+      transform: translateY(115%);
+    }
+    .swipe-edge-left, .swipe-edge-right {
+      position: fixed;
+      top: 60px;
+      bottom: 10px;
+      width: 18px;
+      pointer-events: auto;
+      z-index: 18;
+      touch-action: none;
+    }
+    .swipe-edge-left { left: 0; }
+    .swipe-edge-right { right: 0; }
     .panel {
-      background: rgba(15, 22, 33, 0.9);
-      border: 1px solid rgba(135, 175, 225, 0.25);
+      background: rgba(15, 22, 33, 0.92);
+      border: 1px solid rgba(135, 175, 225, 0.28);
       border-radius: 10px;
       padding: 10px 12px;
       backdrop-filter: blur(6px);
     }
     h1 {
       margin: 0;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 700;
       color: #8be9fd;
     }
@@ -116,6 +143,9 @@
       color: #ffd166;
       border-bottom: 1px solid rgba(255,255,255,0.12);
       padding-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
     }
     .stat-grid {
       display: grid;
@@ -156,7 +186,7 @@
     button:hover { background: #273852; }
     button:active { transform: scale(0.98); }
     button.hamburger {
-      font-size: 15px;
+      font-size: 14px;
       padding: 4px 10px;
       background: #23344d;
       border-color: #64dfdf;
@@ -190,24 +220,38 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11px;
       line-height: 1.45;
-      max-height: 98px;
+      max-height: 92px;
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
       white-space: pre-wrap;
     }
     .small { font-size: 11px; color: #b8c7d9; }
+    @media (max-width: 760px) {
+      .drawer-left, .drawer-right {
+        top: 96px;
+        max-height: calc(100vh - 255px);
+      }
+    }
   </style>
 </head>
 <body>
   <div id="canvas-wrap"></div>
 
   <div id="hud">
-    <div class="floating-bar">
+    <!-- 画面端スワイプ検知ゾーン（閉じたメニューをスワイプで引き出せる） -->
+    <div id="swipeEdgeLeft" class="swipe-edge-left" title="右へスワイプで左メニューを開く"></div>
+    <div id="swipeEdgeRight" class="swipe-edge-right" title="左へスワイプで右メニューを開く"></div>
+
+    <div class="floating-bar" id="topBar">
       <div class="row" style="margin:0;">
-        <button id="menuToggleBtn" class="hamburger" title="メニュー表示/非表示">☰ メニュー</button>
-        <button id="hudHideAllBtn" title="全UI非表示にして3D世界を全画面表示">👁️ 画面クリア</button>
+        <button id="menuToggleBtn" class="hamburger" title="3本線メニュー開閉">☰ メニュー</button>
+        <button id="leftPanelBtn" title="左パネル個別開閉">👤 経営</button>
+        <button id="rightPanelBtn" title="右パネル個別開閉">🏗️ 建築</button>
+        <button id="logToggleBtn" title="ログ表示/非表示">📜 ログ</button>
+        <button id="hudHideAllBtn" title="全UI非表示">👁️ 画面クリア</button>
         <div>
           <h1>🌐 リアル経営＆人生3Dシミュレーター（Gemini programming隊）</h1>
-          <div class="small">ドラッグ：視点回転 ／ 右ドラッグ・WASD：移動 ／ ホイール：ズーム ／ 区画クリック：選択</div>
+          <div class="small">スワイプ：メニュー開閉・3D視点回転 ／ 画面端からスワイプでメニュー引出し</div>
         </div>
       </div>
 
@@ -234,7 +278,10 @@
 
     <div id="leftDrawer" class="drawer-left">
       <div class="panel">
-        <h2>👤 プレイヤー・資金・市況</h2>
+        <h2>
+          <span>👤 プレイヤー・資金・市況</span>
+          <button id="closeLeftBtn" style="padding:1px 6px;font-size:11px;">← 閉じる</button>
+        </h2>
         <div class="stat-grid">
           <div class="stat-box">
             <div class="stat-label">代表者名</div>
@@ -322,7 +369,10 @@
 
     <div id="rightDrawer" class="drawer-right">
       <div class="panel">
-        <h2>🏗️ 選択区画・建築・本社移転</h2>
+        <h2>
+          <span>🏗️ 選択区画・建築・本社移転</span>
+          <button id="closeRightBtn" style="padding:1px 6px;font-size:11px;">閉じる →</button>
+        </h2>
         <div id="selectedPlotInfo" class="small" style="margin-bottom:8px;">区画を選択してください。</div>
 
         <div class="row">
@@ -377,7 +427,10 @@
     </div>
 
     <div id="bottomDrawer" class="panel drawer-bottom">
-      <h2>📜 リアルタイム変動ログ（値の変化・税/維持費・届出・経営記録）</h2>
+      <h2>
+        <span>📜 リアルタイム変動ログ（下スワイプまたはボタンで非表示）</span>
+        <button id="closeLogBtn" style="padding:1px 6px;font-size:11px;">✕ 消す</button>
+      </h2>
       <div id="log"></div>
     </div>
   </div>
@@ -433,35 +486,141 @@
         return "¥" + Math.round(n).toLocaleString("ja-JP");
       }
 
-      // 3-line hamburger menu & UI visibility controls
-      let menuOpen = true;
-      let uiHidden = false;
+      // UI Drawer & Log Visibility + Swipe Gestures
+      let leftOpen = true;
+      let rightOpen = true;
+      let logOpen = true;
+      let uiHiddenAll = false;
+
       const leftDrawer = document.getElementById("leftDrawer");
       const rightDrawer = document.getElementById("rightDrawer");
       const bottomDrawer = document.getElementById("bottomDrawer");
 
-      function applyDrawerVisibility() {
-        const showDrawers = !uiHidden && menuOpen;
-        leftDrawer.classList.toggle("hidden-ui", !showDrawers);
-        rightDrawer.classList.toggle("hidden-ui", !showDrawers);
-        bottomDrawer.classList.toggle("hidden-ui", uiHidden);
+      function syncDrawerClasses() {
+        const showLeft = !uiHiddenAll && leftOpen;
+        const showRight = !uiHiddenAll && rightOpen;
+        const showLog = !uiHiddenAll && logOpen;
+
+        leftDrawer.classList.toggle("hidden-left", !showLeft);
+        rightDrawer.classList.toggle("hidden-right", !showRight);
+        bottomDrawer.classList.toggle("hidden-bottom", !showLog);
       }
 
       document.getElementById("menuToggleBtn").addEventListener("click", () => {
-        if (uiHidden) {
-          uiHidden = false;
-          menuOpen = true;
+        if (uiHiddenAll) {
+          uiHiddenAll = false;
+          leftOpen = true;
+          rightOpen = true;
         } else {
-          menuOpen = !menuOpen;
+          const anyOpen = leftOpen || rightOpen;
+          leftOpen = !anyOpen;
+          rightOpen = !anyOpen;
         }
-        applyDrawerVisibility();
-        missionLog("UI_MENU", `3本線メニュー切替 -> ${!uiHidden && menuOpen ? "展開" : "収納"}`);
+        syncDrawerClasses();
+        missionLog("UI_MENU", `3本線メニュー切替 -> 左=${leftOpen ? "表示" : "非表示"}, 右=${rightOpen ? "表示" : "非表示"}`);
+      });
+
+      document.getElementById("leftPanelBtn").addEventListener("click", () => {
+        uiHiddenAll = false;
+        leftOpen = !leftOpen;
+        syncDrawerClasses();
+        missionLog("UI_LEFT", `経営パネル -> ${leftOpen ? "表示" : "非表示"}`);
+      });
+
+      document.getElementById("rightPanelBtn").addEventListener("click", () => {
+        uiHiddenAll = false;
+        rightOpen = !rightOpen;
+        syncDrawerClasses();
+        missionLog("UI_RIGHT", `建築パネル -> ${rightOpen ? "表示" : "非表示"}`);
+      });
+
+      document.getElementById("logToggleBtn").addEventListener("click", () => {
+        uiHiddenAll = false;
+        logOpen = !logOpen;
+        syncDrawerClasses();
+        missionLog("UI_LOG", `ログ表示 -> ${logOpen ? "ON" : "OFF"}`);
+      });
+
+      document.getElementById("closeLogBtn").addEventListener("click", () => {
+        logOpen = false;
+        syncDrawerClasses();
+        missionLog("UI_LOG", "ログを非表示にしました");
+      });
+
+      document.getElementById("closeLeftBtn").addEventListener("click", () => {
+        leftOpen = false;
+        syncDrawerClasses();
+      });
+
+      document.getElementById("closeRightBtn").addEventListener("click", () => {
+        rightOpen = false;
+        syncDrawerClasses();
       });
 
       document.getElementById("hudHideAllBtn").addEventListener("click", () => {
-        uiHidden = !uiHidden;
-        applyDrawerVisibility();
-        missionLog("UI_CLEAR", `全画面表示切替 -> ${uiHidden ? "UI非表示" : "UI表示"}`);
+        uiHiddenAll = !uiHiddenAll;
+        syncDrawerClasses();
+        missionLog("UI_CLEAR", `全UI表示切替 -> ${uiHiddenAll ? "全非表示" : "復帰"}`);
+      });
+
+      // Swipe helper for drawers and screen edges
+      function attachSwipe(el, handlers) {
+        let sx = 0, sy = 0, active = false;
+        el.addEventListener("touchstart", (e) => {
+          if (e.touches.length !== 1) return;
+          sx = e.touches[0].clientX;
+          sy = e.touches[0].clientY;
+          active = true;
+        }, { passive: true });
+        el.addEventListener("touchend", (e) => {
+          if (!active || e.changedTouches.length !== 1) return;
+          active = false;
+          const dx = e.changedTouches[0].clientX - sx;
+          const dy = e.changedTouches[0].clientY - sy;
+          if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+            if (dx > 0 && handlers.onRight) handlers.onRight();
+            if (dx < 0 && handlers.onLeft) handlers.onLeft();
+          } else if (Math.abs(dy) > 45 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+            if (dy > 0 && handlers.onDown) handlers.onDown();
+            if (dy < 0 && handlers.onUp) handlers.onUp();
+          }
+        }, { passive: true });
+      }
+
+      attachSwipe(leftDrawer, {
+        onLeft: () => { leftOpen = false; syncDrawerClasses(); missionLog("SWIPE", "左スワイプで経営パネルを収納"); },
+        onRight: () => {
+          if (window.innerWidth <= 760) {
+            leftOpen = false;
+            rightOpen = true;
+            syncDrawerClasses();
+            missionLog("SWIPE", "スワイプで建築パネルへ切替");
+          }
+        }
+      });
+
+      attachSwipe(rightDrawer, {
+        onRight: () => { rightOpen = false; syncDrawerClasses(); missionLog("SWIPE", "右スワイプで建築パネルを収納"); },
+        onLeft: () => {
+          if (window.innerWidth <= 760) {
+            rightOpen = false;
+            leftOpen = true;
+            syncDrawerClasses();
+            missionLog("SWIPE", "スワイプで経営パネルへ切替");
+          }
+        }
+      });
+
+      attachSwipe(bottomDrawer, {
+        onDown: () => { logOpen = false; syncDrawerClasses(); missionLog("SWIPE", "下スワイプでログを非表示"); }
+      });
+
+      attachSwipe(document.getElementById("swipeEdgeLeft"), {
+        onRight: () => { uiHiddenAll = false; leftOpen = true; syncDrawerClasses(); missionLog("SWIPE", "左端スワイプで経営パネルを展開"); }
+      });
+
+      attachSwipe(document.getElementById("swipeEdgeRight"), {
+        onLeft: () => { uiHiddenAll = false; rightOpen = true; syncDrawerClasses(); missionLog("SWIPE", "右端スワイプで建築パネルを展開"); }
       });
 
       let state = null;
@@ -1292,7 +1451,7 @@
       container.appendChild(renderer.domElement);
       state = createInitialState();
       initPlots();
-      applyDrawerVisibility();
+      syncDrawerClasses();
       updateCameraTransform();
       renderHUD();
       animate();
