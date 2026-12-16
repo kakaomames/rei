@@ -1,10 +1,12 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>リアル経営＆人生3Dシミュレーター（Gemini programming隊）</title>
-  <meta name="description" content="起業・審査・雇用・本社移転・全職種・倉庫＆売却・夜間/国外逃亡まで組み込んだ3D経営シミュレーション" />
+  <meta name="description" content="3本線メニューで表示切替可能。起業・審査・雇用・本社移転・全職種・倉庫＆売却・税＆維持費・夜間/国外逃亡まで組み込んだ3D経営シミュレーション" />
+  <meta name="keywords" content="Three.js,経営シミュレーション,3D,メモリ工場,半導体工場,本社移転,雇用,リアル" />
   <link rel="icon" href="https://kakaomames.github.io/rei/logo.png" />
   <style>
     * { box-sizing: border-box; }
@@ -14,7 +16,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #0d131a;
+      background: #0b1118;
       color: #eef3f8;
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", sans-serif;
     }
@@ -29,52 +31,81 @@
       position: fixed;
       inset: 0;
       pointer-events: none;
-      display: grid;
-      grid-template-columns: 320px 1fr 340px;
-      grid-template-rows: auto 1fr auto;
-      gap: 10px;
-      padding: 10px;
+      z-index: 10;
     }
-    .panel {
+    .floating-bar {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      right: 10px;
       pointer-events: auto;
-      background: rgba(16, 23, 34, 0.88);
-      border: 1px solid rgba(130, 170, 220, 0.25);
-      border-radius: 10px;
-      padding: 10px 12px;
-      backdrop-filter: blur(6px);
-      overflow-y: auto;
-      max-height: calc(100vh - 20px);
-    }
-    .topbar {
-      grid-column: 1 / -1;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      max-height: none;
+      background: rgba(15, 22, 33, 0.86);
+      border: 1px solid rgba(135, 175, 225, 0.28);
+      border-radius: 10px;
+      padding: 8px 12px;
+      backdrop-filter: blur(6px);
+      z-index: 20;
     }
-    .bottombar {
-      grid-column: 1 / -1;
-      max-height: 150px;
-    }
-    .left-col {
-      grid-column: 1;
-      grid-row: 2;
+    .drawer-left {
+      position: fixed;
+      top: 62px;
+      left: 10px;
+      width: 330px;
+      max-width: calc(100vw - 20px);
+      max-height: calc(100vh - 225px);
+      overflow-y: auto;
+      pointer-events: auto;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      z-index: 15;
+      transition: transform 0.2s ease, opacity 0.2s ease;
     }
-    .right-col {
-      grid-column: 3;
-      grid-row: 2;
+    .drawer-right {
+      position: fixed;
+      top: 62px;
+      right: 10px;
+      width: 345px;
+      max-width: calc(100vw - 20px);
+      max-height: calc(100vh - 225px);
+      overflow-y: auto;
+      pointer-events: auto;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      z-index: 15;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    .drawer-bottom {
+      position: fixed;
+      left: 10px;
+      right: 10px;
+      bottom: 10px;
+      max-height: 145px;
+      pointer-events: auto;
+      z-index: 15;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    .hidden-ui {
+      opacity: 0;
+      pointer-events: none !important;
+      transform: translateY(8px);
+    }
+    .panel {
+      background: rgba(15, 22, 33, 0.9);
+      border: 1px solid rgba(135, 175, 225, 0.25);
+      border-radius: 10px;
+      padding: 10px 12px;
+      backdrop-filter: blur(6px);
     }
     h1 {
       margin: 0;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 700;
       color: #8be9fd;
     }
@@ -98,7 +129,7 @@
       padding: 6px 8px;
     }
     .stat-label { color: #9fb3c8; font-size: 10px; }
-    .stat-val { font-weight: 700; font-size: 13px; margin-top: 2px; }
+    .stat-val { font-weight: 700; font-size: 12px; margin-top: 2px; }
     .row {
       display: flex;
       gap: 6px;
@@ -124,6 +155,13 @@
     }
     button:hover { background: #273852; }
     button:active { transform: scale(0.98); }
+    button.hamburger {
+      font-size: 15px;
+      padding: 4px 10px;
+      background: #23344d;
+      border-color: #64dfdf;
+      color: #e0fbfc;
+    }
     button.primary { background: #1d6fa5; border-color: #4ea8de; }
     button.primary:hover { background: #2485c4; }
     button.warn { background: #8c4a14; border-color: #f4a261; }
@@ -152,34 +190,27 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11px;
       line-height: 1.45;
-      max-height: 110px;
+      max-height: 98px;
       overflow-y: auto;
       white-space: pre-wrap;
     }
     .small { font-size: 11px; color: #b8c7d9; }
-    @media (max-width: 980px) {
-      #hud {
-        grid-template-columns: 1fr;
-        grid-template-rows: auto auto auto auto;
-        overflow-y: auto;
-      }
-      .left-col, .right-col, .topbar, .bottombar {
-        grid-column: 1;
-        grid-row: auto;
-        max-height: none;
-      }
-    }
   </style>
 </head>
 <body>
   <div id="canvas-wrap"></div>
 
   <div id="hud">
-    <div class="panel topbar">
-      <div>
-        <h1>🌐 リアル経営＆人生3Dシミュレーター（Gemini programming隊）</h1>
-        <div class="small">ドラッグ：3D視点回転 ／ 右ドラッグまたはWASD：平行移動 ／ ホイール：ズーム ／ 3D区画クリック：選択</div>
+    <div class="floating-bar">
+      <div class="row" style="margin:0;">
+        <button id="menuToggleBtn" class="hamburger" title="メニュー表示/非表示">☰ メニュー</button>
+        <button id="hudHideAllBtn" title="全UI非表示にして3D世界を全画面表示">👁️ 画面クリア</button>
+        <div>
+          <h1>🌐 リアル経営＆人生3Dシミュレーター（Gemini programming隊）</h1>
+          <div class="small">ドラッグ：視点回転 ／ 右ドラッグ・WASD：移動 ／ ホイール：ズーム ／ 区画クリック：選択</div>
+        </div>
       </div>
+
       <div class="row" style="margin:0;">
         <label class="small">難易度:</label>
         <select id="difficultySelect">
@@ -188,7 +219,7 @@
           <option value="hard">ハード（初期200万・高金利）</option>
           <option value="extreme">超ハード（初期80万・超厳格）</option>
         </select>
-        <label class="small">初期カメラ視点:</label>
+        <label class="small">初期視点:</label>
         <select id="startViewSelect">
           <option value="tokyo">都会・本社街区 (0, 0)</option>
           <option value="rural">田舎・農業/平地 (-65, -45)</option>
@@ -196,21 +227,21 @@
           <option value="port">港近く・物流/鉄道 (-65, 65)</option>
           <option value="onsen">温泉街・観光/宿泊 (65, 65)</option>
         </select>
-        <button id="resetGameBtn" class="warn">新規スタート（カスタムオフ）</button>
+        <button id="resetGameBtn" class="warn">新規スタート</button>
         <button id="tickDayBtn" class="primary">1日進める</button>
       </div>
     </div>
 
-    <div class="left-col">
+    <div id="leftDrawer" class="drawer-left">
       <div class="panel">
-        <h2>👤 プレイヤー・資金・経営状況</h2>
+        <h2>👤 プレイヤー・資金・市況</h2>
         <div class="stat-grid">
           <div class="stat-box">
             <div class="stat-label">代表者名</div>
             <div class="stat-val" id="statPlayerName">-</div>
           </div>
           <div class="stat-box">
-            <div class="stat-label">経過日数 / ステータス</div>
+            <div class="stat-label">日数 / 状態 / 市況</div>
             <div class="stat-val" id="statDayStatus">-</div>
           </div>
           <div class="stat-box">
@@ -218,7 +249,7 @@
             <div class="stat-val" id="statCash">-</div>
           </div>
           <div class="stat-box">
-            <div class="stat-label">銀行借入 / 審査状況</div>
+            <div class="stat-label">借入残高 / 許認可</div>
             <div class="stat-val" id="statLoanAuth">-</div>
           </div>
           <div class="stat-box">
@@ -232,7 +263,7 @@
         </div>
 
         <div class="row" style="margin-top:8px;">
-          <input id="nameInput" type="text" placeholder="新しい名前を入力（例：佐藤 健太）" />
+          <input id="nameInput" type="text" placeholder="新しい名前を入力" />
           <button id="changeNameBtn">名前変更</button>
         </div>
 
@@ -250,7 +281,7 @@
 
         <div class="row">
           <button id="applyPermitBtn" class="primary">国へ起業・事業審査を申請</button>
-          <button id="workSideBtn">現場/副業で稼ぐ (+¥120,000)</button>
+          <button id="workSideBtn">現場/副業稼働 (+¥120,000)</button>
         </div>
 
         <div class="row">
@@ -282,27 +313,27 @@
       <div class="panel">
         <h2>📦 倉庫・設備保管＆売却</h2>
         <div class="row">
-          <button id="buyWarehouseBtn" class="primary">倉庫枠を追加購入 (+10枠 / ¥1,500,000)</button>
+          <button id="buyWarehouseBtn" class="primary">倉庫枠追加 (+10枠 / ¥1,500,000)</button>
         </div>
         <div class="small" id="warehouseInfo">保管枠: 0 / 0</div>
         <div id="warehouseList" style="margin-top:6px;"></div>
       </div>
     </div>
 
-    <div class="right-col">
+    <div id="rightDrawer" class="drawer-right">
       <div class="panel">
-        <h2>🏗️ 選択区画・土地購入・建築・本社移転</h2>
+        <h2>🏗️ 選択区画・建築・本社移転</h2>
         <div id="selectedPlotInfo" class="small" style="margin-bottom:8px;">区画を選択してください。</div>
 
         <div class="row">
           <button id="buyPlotBtn" class="primary">この土地を購入</button>
-          <button id="setHqBtn" class="warn">この拠点を「本社」にする（届出要）</button>
+          <button id="setHqBtn" class="warn">この拠点を「本社」にする</button>
         </div>
 
         <div class="row">
           <select id="buildTypeSelect">
-            <option value="メモリ工場">メモリ工場（建設費¥8,000,000 / 利益高）</option>
-            <option value="半導体工場">半導体工場（建設費¥15,000,000 / 超高利益）</option>
+            <option value="メモリ工場">メモリ工場（建設費¥8,000,000）</option>
+            <option value="半導体工場">半導体工場（建設費¥15,000,000）</option>
             <option value="CPU・電子部品工場">CPU・電子部品工場（建設費¥12,000,000）</option>
             <option value="飲食・カフェ店舗">飲食・カフェ店舗（建設費¥2,500,000）</option>
             <option value="小売・スーパー">小売・スーパー（建設費¥4,000,000）</option>
@@ -314,13 +345,13 @@
           </select>
           <select id="buildMethodSelect">
             <option value="outsourced">外注建設（即完了・標準費用）</option>
-            <option value="self">自前建設（費用70%・完成に3日かかる）</option>
+            <option value="self">自前建設（費用70%・完成3日）</option>
           </select>
         </div>
 
         <div class="row">
           <button id="constructBtn" class="primary">建物を建てる</button>
-          <button id="buildRailBtn">この区画へレール敷設（¥1,200,000）</button>
+          <button id="buildRailBtn">レール敷設（¥1,200,000）</button>
         </div>
 
         <div class="row">
@@ -334,8 +365,8 @@
             <option value="旅館・日帰り湯">中身変更：旅館・日帰り湯</option>
             <option value="一般オフィス">中身変更：一般オフィス</option>
           </select>
-          <button id="storeEquipBtn" class="warn">現設備を倉庫へ格納して変更</button>
-          <button id="sellEquipBtn" class="danger">現設備を売却して変更</button>
+          <button id="storeEquipBtn" class="warn">倉庫へ格納して変更</button>
+          <button id="sellEquipBtn" class="danger">売却して変更</button>
         </div>
       </div>
 
@@ -345,8 +376,8 @@
       </div>
     </div>
 
-    <div class="panel bottombar">
-      <h2>📜 リアルタイム変動ログ（値の変化・届出・経営記録）</h2>
+    <div id="bottomDrawer" class="panel drawer-bottom">
+      <h2>📜 リアルタイム変動ログ（値の変化・税/維持費・届出・経営記録）</h2>
       <div id="log"></div>
     </div>
   </div>
@@ -355,14 +386,14 @@
   <script>
     (function () {
       const DIFFICULTIES = {
-        easy:    { cash: 15000000, interest: 0.015, loanLimit: 20000000, permitCost: 200000,  label: "イージー" },
-        normal:  { cash: 5000000,  interest: 0.03,  loanLimit: 10000000, permitCost: 500000,  label: "ノーマル" },
-        hard:    { cash: 2000000,  interest: 0.055, loanLimit: 6000000,  permitCost: 1000000, label: "ハード" },
-        extreme: { cash: 800000,   interest: 0.09,  loanLimit: 3000000,  permitCost: 1500000, label: "超ハード" }
+        easy:    { cash: 15000000, interest: 0.015, loanLimit: 20000000, permitCost: 200000,  taxRate: 0.12, label: "イージー" },
+        normal:  { cash: 5000000,  interest: 0.03,  loanLimit: 10000000, permitCost: 500000,  taxRate: 0.18, label: "ノーマル" },
+        hard:    { cash: 2000000,  interest: 0.055, loanLimit: 6000000,  permitCost: 1000000, taxRate: 0.24, label: "ハード" },
+        extreme: { cash: 800000,   interest: 0.09,  loanLimit: 3000000,  permitCost: 1500000, taxRate: 0.30, label: "超ハード" }
       };
 
       const START_VIEWS = {
-        tokyo:    { x: 0,   z: 28,  tx: 0,   tz: 0,   name: "都会・本社街区" },
+        tokyo:    { x: 0,   z: 32,  tx: 0,   tz: 0,   name: "都会・本社街区" },
         rural:    { x: -65, z: -15, tx: -65, tz: -45, name: "田舎・農業/平地" },
         mountain: { x: 65,  z: -25, tx: 65,  tz: -55, name: "山・採掘/研究所" },
         port:     { x: -65, z: 95,  tx: -65, tz: 65,  name: "港近く・物流/鉄道" },
@@ -370,16 +401,16 @@
       };
 
       const BUILDING_SPECS = {
-        "メモリ工場":        { cost: 8000000,  dailyRev: 1350000, equip: "DDRメモリ製造ライン",  equipVal: 4500000, color: 0x3a86ff, height: 14 },
-        "半導体工場":        { cost: 15000000, dailyRev: 2600000, equip: "露光・ウェハ精製装置",  equipVal: 9000000, color: 0x7209b7, height: 18 },
-        "CPU・電子部品工場": { cost: 12000000, dailyRev: 2100000, equip: "CPU設計・検査装置",    equipVal: 7000000, color: 0x4cc9f0, height: 15 },
-        "飲食・カフェ店舗":  { cost: 2500000,  dailyRev: 480000,  equip: "厨房・客席設備",        equipVal: 1200000, color: 0xf77f00, height: 6 },
-        "小売・スーパー":    { cost: 4000000,  dailyRev: 760000,  equip: "陳列棚・POSレジ設備",   equipVal: 2000000, color: 0x2ec4b6, height: 7 },
-        "物流・運送拠点":    { cost: 5500000,  dailyRev: 1050000, equip: "仕分け・積込設備",      equipVal: 3000000, color: 0xffbe0b, height: 9 },
-        "温泉・宿泊施設":    { cost: 9000000,  dailyRev: 1650000, equip: "源泉循環・客室設備",    equipVal: 5000000, color: 0xe76f51, height: 10 },
-        "農業・研究ファーム":{ cost: 3000000,  dailyRev: 540000,  equip: "栽培・環境制御設備",    equipVal: 1500000, color: 0x52b788, height: 5 },
-        "事務所ビル":        { cost: 4500000,  dailyRev: 680000,  equip: "通信・管理オフィス設備",equipVal: 2200000, color: 0x90be6d, height: 12 },
-        "マイホーム":        { cost: 3500000,  dailyRev: 0,       equip: "居住・生活設備",        equipVal: 1600000, color: 0xf9c74f, height: 5 }
+        "メモリ工場":        { cost: 8000000,  dailyRev: 1350000, maint: 220000, equip: "DDRメモリ製造ライン",  equipVal: 4500000, color: 0x3a86ff, height: 14 },
+        "半導体工場":        { cost: 15000000, dailyRev: 2600000, maint: 480000, equip: "露光・ウェハ精製装置",  equipVal: 9000000, color: 0x7209b7, height: 18 },
+        "CPU・電子部品工場": { cost: 12000000, dailyRev: 2100000, maint: 360000, equip: "CPU設計・検査装置",    equipVal: 7000000, color: 0x4cc9f0, height: 15 },
+        "飲食・カフェ店舗":  { cost: 2500000,  dailyRev: 480000,  maint: 85000,  equip: "厨房・客席設備",        equipVal: 1200000, color: 0xf77f00, height: 6 },
+        "小売・スーパー":    { cost: 4000000,  dailyRev: 760000,  maint: 130000, equip: "陳列棚・POSレジ設備",   equipVal: 2000000, color: 0x2ec4b6, height: 7 },
+        "物流・運送拠点":    { cost: 5500000,  dailyRev: 1050000, maint: 175000, equip: "仕分け・積込設備",      equipVal: 3000000, color: 0xffbe0b, height: 9 },
+        "温泉・宿泊施設":    { cost: 9000000,  dailyRev: 1650000, maint: 290000, equip: "源泉循環・客室設備",    equipVal: 5000000, color: 0xe76f51, height: 10 },
+        "農業・研究ファーム":{ cost: 3000000,  dailyRev: 540000,  maint: 90000,  equip: "栽培・環境制御設備",    equipVal: 1500000, color: 0x52b788, height: 5 },
+        "事務所ビル":        { cost: 4500000,  dailyRev: 680000,  maint: 120000, equip: "通信・管理オフィス設備",equipVal: 2200000, color: 0x90be6d, height: 12 },
+        "マイホーム":        { cost: 3500000,  dailyRev: 0,       maint: 45000,  equip: "居住・生活設備",        equipVal: 1600000, color: 0xf9c74f, height: 5 }
       };
 
       const STAFF_RATES = {
@@ -402,6 +433,37 @@
         return "¥" + Math.round(n).toLocaleString("ja-JP");
       }
 
+      // 3-line hamburger menu & UI visibility controls
+      let menuOpen = true;
+      let uiHidden = false;
+      const leftDrawer = document.getElementById("leftDrawer");
+      const rightDrawer = document.getElementById("rightDrawer");
+      const bottomDrawer = document.getElementById("bottomDrawer");
+
+      function applyDrawerVisibility() {
+        const showDrawers = !uiHidden && menuOpen;
+        leftDrawer.classList.toggle("hidden-ui", !showDrawers);
+        rightDrawer.classList.toggle("hidden-ui", !showDrawers);
+        bottomDrawer.classList.toggle("hidden-ui", uiHidden);
+      }
+
+      document.getElementById("menuToggleBtn").addEventListener("click", () => {
+        if (uiHidden) {
+          uiHidden = false;
+          menuOpen = true;
+        } else {
+          menuOpen = !menuOpen;
+        }
+        applyDrawerVisibility();
+        missionLog("UI_MENU", `3本線メニュー切替 -> ${!uiHidden && menuOpen ? "展開" : "収納"}`);
+      });
+
+      document.getElementById("hudHideAllBtn").addEventListener("click", () => {
+        uiHidden = !uiHidden;
+        applyDrawerVisibility();
+        missionLog("UI_CLEAR", `全画面表示切替 -> ${uiHidden ? "UI非表示" : "UI表示"}`);
+      });
+
       let state = null;
       let plots = [];
       let selectedPlotId = null;
@@ -416,6 +478,7 @@
           playerName: prevName,
           job: prevJob,
           day: 1,
+          marketIndex: 1.0,
           cash: diff.cash,
           loan: 0,
           permitted: false,
@@ -431,11 +494,11 @@
         return s;
       }
 
-      // Three.js Setup (3D terrain, zones, buildings, rails, trains, selection highlight)
+      // Three.js Setup
       const container = document.getElementById("canvas-wrap");
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x101824);
-      scene.fog = new THREE.FogExp2(0x101824, 0.0038);
+      scene.background = new THREE.Color(0x0e1621);
+      scene.fog = new THREE.FogExp2(0x0e1621, 0.0036);
 
       const camera = new THREE.PerspectiveCamera(52, container.clientWidth / container.clientHeight, 0.5, 600);
       camera.position.set(0, 34, 48);
@@ -443,16 +506,15 @@
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setSize(container.clientWidth, container.clientHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      scene.add(new THREE.AmbientLight(0xdce8f8, 0.85));
+      scene.add(new THREE.AmbientLight(0xdce8f8, 0.88));
 
-      const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
       dirLight.position.set(50, 90, 45);
       scene.add(dirLight);
 
       const worldGroup = new THREE.Group();
       scene.add(worldGroup);
 
-      // Continuous terrain with multi-zone elevation & color
       const terrainGeo = new THREE.PlaneGeometry(240, 240, 80, 80);
       terrainGeo.rotateX(-Math.PI / 2);
       const posAttr = terrainGeo.attributes.position;
@@ -502,11 +564,9 @@
       }
       terrainGeo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
       terrainGeo.computeVertexNormals();
-      const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-      const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+      const terrainMesh = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
       worldGroup.add(terrainMesh);
 
-      // Decorative landmarks (mountain peak, harbor pier, onsen steam pillar, city towers)
       function buildEnvironmentLandmarks() {
         const peak = new THREE.Mesh(
           new THREE.ConeGeometry(18, 22, 7),
@@ -531,7 +591,6 @@
       }
       buildEnvironmentLandmarks();
 
-      // Plots grid (7x7 = 49 plots across the unified world)
       const plotsGroup = new THREE.Group();
       worldGroup.add(plotsGroup);
 
@@ -543,7 +602,6 @@
       selectionRing.position.y = 0.4;
       scene.add(selectionRing);
 
-      // Moving train along a rail loop
       const trainMesh = new THREE.Mesh(
         new THREE.BoxGeometry(4.2, 2.2, 1.8),
         new THREE.MeshStandardMaterial({ color: 0xef476f })
@@ -616,7 +674,7 @@
             id++;
           }
         }
-        selectedPlotId = 25; // center plot
+        selectedPlotId = 25;
         updateSelectionRing();
       }
 
@@ -666,7 +724,7 @@
         trainMesh.visible = anyRail && state.status === "営業中";
       }
 
-      // Camera & Pointer Controls (Swipe/Drag rotate, Right-drag/WASD pan, Wheel zoom, Click select)
+      // Camera Controls
       let isDragging = false;
       let dragButton = 0;
       let prevX = 0;
@@ -747,10 +805,9 @@
       window.addEventListener("keydown", (e) => keysDown.add(e.key.toLowerCase()));
       window.addEventListener("keyup", (e) => keysDown.delete(e.key.toLowerCase()));
 
-      // UI Rendering & Actions
       function canOperate() {
         if (state.status !== "営業中") {
-          missionLog("BLOCK", `現在のステータス(${state.status})では通常営業操作ができません。新規スタートを押してください。`);
+          missionLog("BLOCK", `現在のステータス(${state.status})では通常営業操作ができません。`);
           return false;
         }
         return true;
@@ -762,14 +819,14 @@
         const hqPlot = plots.find(p => p.id === state.hqPlotId);
 
         document.getElementById("statPlayerName").textContent = state.playerName;
-        document.getElementById("statDayStatus").textContent = `${state.day}日目 / ${state.status}`;
+        document.getElementById("statDayStatus").textContent = `${state.day}日目 / ${state.status} / 市況${state.marketIndex.toFixed(2)}x`;
         document.getElementById("statCash").textContent = yen(state.cash);
         document.getElementById("statLoanAuth").textContent = `${yen(state.loan)} / ${state.permitted ? "許可済" : "未許可"}`;
         document.getElementById("statStaff").textContent = `${state.staff.length}名 / ${yen(totalWage)}/日`;
         document.getElementById("statHq").textContent = hqPlot ? hqPlot.code : "未設定";
 
         document.getElementById("warehouseInfo").textContent =
-          `保管枠: ${state.warehouseItems.length} / ${state.warehouseCapacity}（金利${Math.round(diff.interest * 1000)/10}%/日）`;
+          `保管枠: ${state.warehouseItems.length} / ${state.warehouseCapacity}（金利${(diff.interest * 100).toFixed(1)}%/日・税率${Math.round(diff.taxRate * 100)}%）`;
 
         const staffListEl = document.getElementById("staffList");
         staffListEl.innerHTML = "";
@@ -860,11 +917,10 @@
         const prevHq = state.hqPlotId;
         state.cash -= noticeCost;
         state.hqPlotId = target.id;
-        missionLog("HQ_TRANSFER", `本社移転＆国へ届出完了 -> 本社 ${prevHq || "なし"} => ${target.code}（届出費 ${yen(noticeCost)}：所持金 ${yen(prevCash)} => ${yen(state.cash)}）`);
+        missionLog("HQ_TRANSFER", `本社移転＆届出完了 -> 本社 ${prevHq || "なし"} => ${target.code}（届出費 ${yen(noticeCost)}：所持金 ${yen(prevCash)} => ${yen(state.cash)}）`);
         renderHUD();
       }
 
-      // Event Listeners
       document.getElementById("startViewSelect").addEventListener("change", (e) => {
         const v = START_VIEWS[e.target.value];
         if (v) {
@@ -1077,7 +1133,7 @@
         if (p.equipName) {
           if (mode === "store") {
             if (state.warehouseItems.length >= state.warehouseCapacity) {
-              missionLog("SWITCH_ERR", `倉庫空き枠がありません(${state.warehouseItems.length}/${state.warehouseCapacity})。倉庫枠を追加するか売却を選んでください。`);
+              missionLog("SWITCH_ERR", `倉庫空き枠がありません(${state.warehouseItems.length}/${state.warehouseCapacity})。`);
               return;
             }
             state.warehouseItems.push({ name: p.equipName, value: p.equipValue });
@@ -1104,7 +1160,7 @@
         state.cash = 0;
         state.loan = 0;
         state.status = "任意倒産（清算完了）";
-        missionLog("BANKRUPTCY", `任意倒産を実行しました -> 所持金 ${yen(prevCash)} => ¥0, ステータス=${state.status}`);
+        missionLog("BANKRUPTCY", `任意倒産を実行 -> 所持金 ${yen(prevCash)} => ¥0, ステータス=${state.status}`);
         renderHUD();
       });
 
@@ -1113,7 +1169,7 @@
         const prevLoan = state.loan;
         state.loan = 0;
         state.status = "夜間逃亡中（追手警戒・拠点凍結）";
-        missionLog("NIGHT_ESCAPE", `夜間逃亡を実行！借金 ${yen(prevLoan)} => ¥0（名義凍結・追手警戒中）`);
+        missionLog("NIGHT_ESCAPE", `夜間逃亡を実行 -> 借金 ${yen(prevLoan)} => ¥0`);
         renderHUD();
       });
 
@@ -1125,7 +1181,7 @@
         state.cash = Math.max(0, state.cash - cost);
         state.loan = 0;
         state.status = "国外逃亡中（海外潜伏）";
-        missionLog("ABROAD_ESCAPE", `国外逃亡を実行！所持金 ${yen(prevCash)} => ${yen(state.cash)}, 借金 ${yen(prevLoan)} => ¥0`);
+        missionLog("ABROAD_ESCAPE", `国外逃亡を実行 -> 所持金 ${yen(prevCash)} => ${yen(state.cash)}, 借金 ${yen(prevLoan)} => ¥0`);
         renderHUD();
       });
 
@@ -1138,10 +1194,16 @@
         const prevDay = state.day;
         const prevCash = state.cash;
         const prevLoan = state.loan;
+        const prevMarket = state.marketIndex;
 
         state.day += 1;
+        const deltaMarket = (Math.random() - 0.48) * 0.16;
+        state.marketIndex = Math.max(0.65, Math.min(1.45, Number((state.marketIndex + deltaMarket).toFixed(2))));
 
-        let dailyIncome = 0;
+        const staffingBoost = Math.min(1.35, 0.85 + state.staff.length * 0.05);
+        let grossIncome = 0;
+        let totalMaint = 0;
+
         for (const p of plots) {
           if (!p.owner || !p.buildingType) continue;
           if (p.underConstructionDays > 0) {
@@ -1152,14 +1214,20 @@
             continue;
           }
           const spec = BUILDING_SPECS[p.buildingType];
-          if (spec && spec.dailyRev > 0) {
-            dailyIncome += spec.dailyRev + (p.hasRail ? 250000 : 0);
+          if (spec) {
+            totalMaint += spec.maint + (p.hasRail ? 60000 : 0);
+            if (spec.dailyRev > 0) {
+              const railBonus = p.hasRail ? 250000 : 0;
+              grossIncome += (spec.dailyRev * state.marketIndex * staffingBoost) + railBonus;
+            }
           }
         }
 
         const totalWage = state.staff.reduce((sum, m) => sum + m.wage, 0);
         const interestCost = Math.round(state.loan * diff.interest);
-        const net = dailyIncome - totalWage - interestCost;
+        const operatingProfit = grossIncome - totalWage - totalMaint - interestCost;
+        const taxCost = operatingProfit > 0 ? Math.round(operatingProfit * diff.taxRate) : 0;
+        const net = operatingProfit - taxCost;
 
         state.cash += net;
         if (state.loan > 0) {
@@ -1168,12 +1236,12 @@
 
         missionLog(
           "DAY_TICK",
-          `日数 ${prevDay} => ${state.day}日 | 日次売上+${yen(dailyIncome)} - 人件費${yen(totalWage)} - 利子${yen(interestCost)} = 純増減 ${net >= 0 ? "+" : ""}${yen(net)} | 所持金 ${yen(prevCash)} => ${yen(state.cash)} | 借入 ${yen(prevLoan)} => ${yen(state.loan)}`
+          `日数 ${prevDay} => ${state.day}日 | 市況 ${prevMarket.toFixed(2)} => ${state.marketIndex.toFixed(2)}x | 売上+${yen(grossIncome)} - 人件費${yen(totalWage)} - 維持費${yen(totalMaint)} - 利子${yen(interestCost)} - 税${yen(taxCost)} = 純増減 ${net >= 0 ? "+" : ""}${yen(net)} | 所持金 ${yen(prevCash)} => ${yen(state.cash)} | 借入 ${yen(prevLoan)} => ${yen(state.loan)}`
         );
 
         if (state.cash < -3000000) {
           state.status = "資金ショート倒産";
-          missionLog("GAMEOVER", `資金ショートにより倒産しました（所持金 ${yen(state.cash)}）。任意倒産・夜間逃亡・国外逃亡または新規スタートを選択可能です。`);
+          missionLog("GAMEOVER", `資金ショートにより倒産しました（所持金 ${yen(state.cash)}）。`);
         }
 
         renderHUD();
@@ -1181,7 +1249,6 @@
 
       document.getElementById("tickDayBtn").addEventListener("click", advanceOneDay);
 
-      // Animation loop
       let trainT = 0;
       const clock = new THREE.Clock();
 
@@ -1225,6 +1292,7 @@
       container.appendChild(renderer.domElement);
       state = createInitialState();
       initPlots();
+      applyDrawerVisibility();
       updateCameraTransform();
       renderHUD();
       animate();
