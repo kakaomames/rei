@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>リアル経営＆人生3Dシミュレーター（Gemini programming隊）</title>
+  <meta name="description" content="起業・審査・雇用・本社移転・全職種・倉庫＆売却・夜間/国外逃亡まで組み込んだ3D経営シミュレーション" />
+  <link rel="icon" href="https://kakaomames.github.io/rei/logo.png" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d131a;
+      color: #eef3f8;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", sans-serif;
+    }
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: grid;
+      grid-template-columns: 320px 1fr 340px;
+      grid-template-rows: auto 1fr auto;
+      gap: 10px;
+      padding: 10px;
+    }
+    .panel {
+      pointer-events: auto;
+      background: rgba(16, 23, 34, 0.88);
+      border: 1px solid rgba(130, 170, 220, 0.25);
+      border-radius: 10px;
+      padding: 10px 12px;
+      backdrop-filter: blur(6px);
+      overflow-y: auto;
+      max-height: calc(100vh - 20px);
+    }
+    .topbar {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      max-height: none;
+    }
+    .bottombar {
+      grid-column: 1 / -1;
+      max-height: 150px;
+    }
+    .left-col {
+      grid-column: 1;
+      grid-row: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .right-col {
+      grid-column: 3;
+      grid-row: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #8be9fd;
+    }
+    h2 {
+      margin: 0 0 8px 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffd166;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+      padding-bottom: 4px;
+    }
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .stat-box {
+      background: rgba(255,255,255,0.05);
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+    .stat-label { color: #9fb3c8; font-size: 10px; }
+    .stat-val { font-weight: 700; font-size: 13px; margin-top: 2px; }
+    .row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    input, select, button {
+      background: #1b2638;
+      color: #eef3f8;
+      border: 1px solid rgba(150, 190, 235, 0.3);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+    input[type="text"], input[type="number"] {
+      width: 100%;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: background 0.15s ease, transform 0.08s ease;
+    }
+    button:hover { background: #273852; }
+    button:active { transform: scale(0.98); }
+    button.primary { background: #1d6fa5; border-color: #4ea8de; }
+    button.primary:hover { background: #2485c4; }
+    button.warn { background: #8c4a14; border-color: #f4a261; }
+    button.warn:hover { background: #a85918; }
+    button.danger { background: #8c1d2e; border-color: #ef476f; }
+    button.danger:hover { background: #ab2439; }
+    .list-item {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 6px;
+      padding: 6px 8px;
+      margin-bottom: 6px;
+      font-size: 11px;
+    }
+    .hq-badge {
+      display: inline-block;
+      background: #06d6a0;
+      color: #081218;
+      font-weight: 700;
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 10px;
+      margin-left: 4px;
+    }
+    #log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      max-height: 110px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .small { font-size: 11px; color: #b8c7d9; }
+    @media (max-width: 980px) {
+      #hud {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto auto auto;
+        overflow-y: auto;
+      }
+      .left-col, .right-col, .topbar, .bottombar {
+        grid-column: 1;
+        grid-row: auto;
+        max-height: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div id="hud">
+    <div class="panel topbar">
+      <div>
+        <h1>🌐 リアル経営＆人生3Dシミュレーター（Gemini programming隊）</h1>
+        <div class="small">ドラッグ：3D視点回転 ／ 右ドラッグまたはWASD：平行移動 ／ ホイール：ズーム ／ 3D区画クリック：選択</div>
+      </div>
+      <div class="row" style="margin:0;">
+        <label class="small">難易度:</label>
+        <select id="difficultySelect">
+          <option value="easy">イージー（初期1,500万・低金利）</option>
+          <option value="normal" selected>ノーマル（初期500万・標準）</option>
+          <option value="hard">ハード（初期200万・高金利）</option>
+          <option value="extreme">超ハード（初期80万・超厳格）</option>
+        </select>
+        <label class="small">初期カメラ視点:</label>
+        <select id="startViewSelect">
+          <option value="tokyo">都会・本社街区 (0, 0)</option>
+          <option value="rural">田舎・農業/平地 (-65, -45)</option>
+          <option value="mountain">山・採掘/研究所 (65, -55)</option>
+          <option value="port">港近く・物流/鉄道 (-65, 65)</option>
+          <option value="onsen">温泉街・観光/宿泊 (65, 65)</option>
+        </select>
+        <button id="resetGameBtn" class="warn">新規スタート（カスタムオフ）</button>
+        <button id="tickDayBtn" class="primary">1日進める</button>
+      </div>
+    </div>
+
+    <div class="left-col">
+      <div class="panel">
+        <h2>👤 プレイヤー・資金・経営状況</h2>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div class="stat-label">代表者名</div>
+            <div class="stat-val" id="statPlayerName">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">経過日数 / ステータス</div>
+            <div class="stat-val" id="statDayStatus">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">所持金（現金）</div>
+            <div class="stat-val" id="statCash">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">銀行借入 / 審査状況</div>
+            <div class="stat-val" id="statLoanAuth">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">雇用人数 / 日給計</div>
+            <div class="stat-val" id="statStaff">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">本社所在地</div>
+            <div class="stat-val" id="statHq">-</div>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:8px;">
+          <input id="nameInput" type="text" placeholder="新しい名前を入力（例：佐藤 健太）" />
+          <button id="changeNameBtn">名前変更</button>
+        </div>
+
+        <div class="row">
+          <select id="jobSelect">
+            <option value="起業家・経営者">職種：起業家・経営者</option>
+            <option value="半導体エンジニア">職種：半導体エンジニア</option>
+            <option value="メモリ設計者">職種：メモリ設計者</option>
+            <option value="鉄道・物流プランナー">職種：鉄道・物流プランナー</option>
+            <option value="飲食・サービス店主">職種：飲食・サービス店主</option>
+            <option value="フリーランス・日雇い">職種：フリーランス・日雇い</option>
+          </select>
+          <button id="changeJobBtn">職種変更</button>
+        </div>
+
+        <div class="row">
+          <button id="applyPermitBtn" class="primary">国へ起業・事業審査を申請</button>
+          <button id="workSideBtn">現場/副業で稼ぐ (+¥120,000)</button>
+        </div>
+
+        <div class="row">
+          <button id="borrowLoanBtn">銀行から¥2,000,000借入</button>
+          <button id="repayLoanBtn">借入を¥1,000,000返済</button>
+        </div>
+
+        <div class="row" style="margin-bottom:0;">
+          <button id="bankruptcyBtn" class="danger">任意倒産</button>
+          <button id="nightEscapeBtn" class="danger">夜間逃亡</button>
+          <button id="abroadEscapeBtn" class="danger">国外逃亡</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>👥 採用・スタッフ管理</h2>
+        <div class="row">
+          <select id="hireRoleSelect">
+            <option value="一般スタッフ">一般スタッフ（日給¥18,000）</option>
+            <option value="技術者・エンジニア">技術者・エンジニア（日給¥35,000）</option>
+            <option value="運転手・物流員">運転手・物流員（日給¥24,000）</option>
+            <option value="営業・店舗スタッフ">営業・店舗スタッフ（日給¥20,000）</option>
+          </select>
+          <button id="hireBtn" class="primary">1名採用</button>
+        </div>
+        <div id="staffList"></div>
+      </div>
+
+      <div class="panel">
+        <h2>📦 倉庫・設備保管＆売却</h2>
+        <div class="row">
+          <button id="buyWarehouseBtn" class="primary">倉庫枠を追加購入 (+10枠 / ¥1,500,000)</button>
+        </div>
+        <div class="small" id="warehouseInfo">保管枠: 0 / 0</div>
+        <div id="warehouseList" style="margin-top:6px;"></div>
+      </div>
+    </div>
+
+    <div class="right-col">
+      <div class="panel">
+        <h2>🏗️ 選択区画・土地購入・建築・本社移転</h2>
+        <div id="selectedPlotInfo" class="small" style="margin-bottom:8px;">区画を選択してください。</div>
+
+        <div class="row">
+          <button id="buyPlotBtn" class="primary">この土地を購入</button>
+          <button id="setHqBtn" class="warn">この拠点を「本社」にする（届出要）</button>
+        </div>
+
+        <div class="row">
+          <select id="buildTypeSelect">
+            <option value="メモリ工場">メモリ工場（建設費¥8,000,000 / 利益高）</option>
+            <option value="半導体工場">半導体工場（建設費¥15,000,000 / 超高利益）</option>
+            <option value="CPU・電子部品工場">CPU・電子部品工場（建設費¥12,000,000）</option>
+            <option value="飲食・カフェ店舗">飲食・カフェ店舗（建設費¥2,500,000）</option>
+            <option value="小売・スーパー">小売・スーパー（建設費¥4,000,000）</option>
+            <option value="物流・運送拠点">物流・運送拠点（建設費¥5,500,000）</option>
+            <option value="温泉・宿泊施設">温泉・宿泊施設（建設費¥9,000,000）</option>
+            <option value="農業・研究ファーム">農業・研究ファーム（建設費¥3,000,000）</option>
+            <option value="事務所ビル">事務所ビル（建設費¥4,500,000）</option>
+            <option value="マイホーム">マイホーム（建設費¥3,500,000）</option>
+          </select>
+          <select id="buildMethodSelect">
+            <option value="outsourced">外注建設（即完了・標準費用）</option>
+            <option value="self">自前建設（費用70%・完成に3日かかる）</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <button id="constructBtn" class="primary">建物を建てる</button>
+          <button id="buildRailBtn">この区画へレール敷設（¥1,200,000）</button>
+        </div>
+
+        <div class="row">
+          <select id="switchBizSelect">
+            <option value="メモリ販売・製造">中身変更：メモリ販売・製造</option>
+            <option value="CPU販売・設計">中身変更：CPU販売・設計</option>
+            <option value="半導体ウェハ製造">中身変更：半導体ウェハ製造</option>
+            <option value="飲食店・食堂">中身変更：飲食店・食堂</option>
+            <option value="コンビニ・商店">中身変更：コンビニ・商店</option>
+            <option value="物流・倉庫業">中身変更：物流・倉庫業</option>
+            <option value="旅館・日帰り湯">中身変更：旅館・日帰り湯</option>
+            <option value="一般オフィス">中身変更：一般オフィス</option>
+          </select>
+          <button id="storeEquipBtn" class="warn">現設備を倉庫へ格納して変更</button>
+          <button id="sellEquipBtn" class="danger">現設備を売却して変更</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>🏢 保有拠点一覧（本社切替可能）</h2>
+        <div id="ownedPlotsList"></div>
+      </div>
+    </div>
+
+    <div class="panel bottombar">
+      <h2>📜 リアルタイム変動ログ（値の変化・届出・経営記録）</h2>
+      <div id="log"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    (function () {
+      const DIFFICULTIES = {
+        easy:    { cash: 15000000, interest: 0.015, loanLimit: 20000000, permitCost: 200000,  label: "イージー" },
+        normal:  { cash: 5000000,  interest: 0.03,  loanLimit: 10000000, permitCost: 500000,  label: "ノーマル" },
+        hard:    { cash: 2000000,  interest: 0.055, loanLimit: 6000000,  permitCost: 1000000, label: "ハード" },
+        extreme: { cash: 800000,   interest: 0.09,  loanLimit: 3000000,  permitCost: 1500000, label: "超ハード" }
+      };
+
+      const START_VIEWS = {
+        tokyo:    { x: 0,   z: 28,  tx: 0,   tz: 0,   name: "都会・本社街区" },
+        rural:    { x: -65, z: -15, tx: -65, tz: -45, name: "田舎・農業/平地" },
+        mountain: { x: 65,  z: -25, tx: 65,  tz: -55, name: "山・採掘/研究所" },
+        port:     { x: -65, z: 95,  tx: -65, tz: 65,  name: "港近く・物流/鉄道" },
+        onsen:    { x: 65,  z: 95,  tx: 65,  tz: 65,  name: "温泉街・観光/宿泊" }
+      };
+
+      const BUILDING_SPECS = {
+        "メモリ工場":        { cost: 8000000,  dailyRev: 1350000, equip: "DDRメモリ製造ライン",  equipVal: 4500000, color: 0x3a86ff, height: 14 },
+        "半導体工場":        { cost: 15000000, dailyRev: 2600000, equip: "露光・ウェハ精製装置",  equipVal: 9000000, color: 0x7209b7, height: 18 },
+        "CPU・電子部品工場": { cost: 12000000, dailyRev: 2100000, equip: "CPU設計・検査装置",    equipVal: 7000000, color: 0x4cc9f0, height: 15 },
+        "飲食・カフェ店舗":  { cost: 2500000,  dailyRev: 480000,  equip: "厨房・客席設備",        equipVal: 1200000, color: 0xf77f00, height: 6 },
+        "小売・スーパー":    { cost: 4000000,  dailyRev: 760000,  equip: "陳列棚・POSレジ設備",   equipVal: 2000000, color: 0x2ec4b6, height: 7 },
+        "物流・運送拠点":    { cost: 5500000,  dailyRev: 1050000, equip: "仕分け・積込設備",      equipVal: 3000000, color: 0xffbe0b, height: 9 },
+        "温泉・宿泊施設":    { cost: 9000000,  dailyRev: 1650000, equip: "源泉循環・客室設備",    equipVal: 5000000, color: 0xe76f51, height: 10 },
+        "農業・研究ファーム":{ cost: 3000000,  dailyRev: 540000,  equip: "栽培・環境制御設備",    equipVal: 1500000, color: 0x52b788, height: 5 },
+        "事務所ビル":        { cost: 4500000,  dailyRev: 680000,  equip: "通信・管理オフィス設備",equipVal: 2200000, color: 0x90be6d, height: 12 },
+        "マイホーム":        { cost: 3500000,  dailyRev: 0,       equip: "居住・生活設備",        equipVal: 1600000, color: 0xf9c74f, height: 5 }
+      };
+
+      const STAFF_RATES = {
+        "一般スタッフ":       18000,
+        "技術者・エンジニア": 35000,
+        "運転手・物流員":     24000,
+        "営業・店舗スタッフ": 20000
+      };
+
+      const logEl = document.getElementById("log");
+      function missionLog(tag, msg) {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8);
+        const line = `[${ts}] [${tag}] ${msg}`;
+        console.log(line);
+        logEl.textContent = line + "\n" + logEl.textContent;
+      }
+
+      function yen(n) {
+        return "¥" + Math.round(n).toLocaleString("ja-JP");
+      }
+
+      let state = null;
+      let plots = [];
+      let selectedPlotId = null;
+
+      function createInitialState() {
+        const diffKey = document.getElementById("difficultySelect").value;
+        const diff = DIFFICULTIES[diffKey];
+        const prevName = state ? state.playerName : "カカオマメ";
+        const prevJob = state ? state.job : "起業家・経営者";
+        const s = {
+          difficulty: diffKey,
+          playerName: prevName,
+          job: prevJob,
+          day: 1,
+          cash: diff.cash,
+          loan: 0,
+          permitted: false,
+          status: "営業中",
+          hqPlotId: null,
+          staff: [
+            { id: 1, name: "スタッフA", role: "一般スタッフ", wage: 18000 }
+          ],
+          warehouseCapacity: 10,
+          warehouseItems: []
+        };
+        missionLog("INIT", `ゲーム初期化: 難易度=${diff.label}, 所持金=${yen(s.cash)}, 名前=${s.playerName}, 職種=${s.job}`);
+        return s;
+      }
+
+      // Three.js Setup (3D terrain, zones, buildings, rails, trains, selection highlight)
+      const container = document.getElementById("canvas-wrap");
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x101824);
+      scene.fog = new THREE.FogExp2(0x101824, 0.0038);
+
+      const camera = new THREE.PerspectiveCamera(52, container.clientWidth / container.clientHeight, 0.5, 600);
+      camera.position.set(0, 34, 48);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      scene.add(new THREE.AmbientLight(0xdce8f8, 0.85));
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+      dirLight.position.set(50, 90, 45);
+      scene.add(dirLight);
+
+      const worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      // Continuous terrain with multi-zone elevation & color
+      const terrainGeo = new THREE.PlaneGeometry(240, 240, 80, 80);
+      terrainGeo.rotateX(-Math.PI / 2);
+      const posAttr = terrainGeo.attributes.position;
+      const colors = [];
+      const cTmp = new THREE.Color();
+
+      function getZoneNameAt(x, z) {
+        if (x > 32 && z < -20) return "山エリア";
+        if (x < -32 && z > 25) return "港エリア";
+        if (x > 32 && z > 25) return "温泉街エリア";
+        if (x < -32 && z < -20) return "田舎エリア";
+        return "都会エリア";
+      }
+
+      function getLandPriceAt(x, z) {
+        const zone = getZoneNameAt(x, z);
+        if (zone === "都会エリア") return 3200000;
+        if (zone === "港エリア") return 2400000;
+        if (zone === "温泉街エリア") return 2100000;
+        if (zone === "山エリア") return 1300000;
+        return 950000;
+      }
+
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vz = posAttr.getZ(i);
+        let vy = 0;
+        if (vx > 25 && vz < -15) {
+          const dist = Math.hypot(vx - 65, vz + 55);
+          vy = Math.max(0, 18 - dist * 0.25) + Math.sin(vx * 0.15) * 1.2;
+          cTmp.setHex(0x4a6b53);
+        } else if (vx < -25 && vz > 20) {
+          vy = Math.sin(vx * 0.12) * 0.5;
+          cTmp.setHex(0x2b4c65);
+        } else if (vx > 25 && vz > 20) {
+          vy = Math.cos(vz * 0.12) * 0.8 + 1.2;
+          cTmp.setHex(0x5c6f58);
+        } else if (vx < -25 && vz < -15) {
+          vy = Math.sin(vx * 0.08 + vz * 0.08) * 0.9;
+          cTmp.setHex(0x3a6b35);
+        } else {
+          vy = 0.2;
+          cTmp.setHex(0x364152);
+        }
+        posAttr.setY(i, vy);
+        colors.push(cTmp.r, cTmp.g, cTmp.b);
+      }
+      terrainGeo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      terrainGeo.computeVertexNormals();
+      const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+      const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+      worldGroup.add(terrainMesh);
+
+      // Decorative landmarks (mountain peak, harbor pier, onsen steam pillar, city towers)
+      function buildEnvironmentLandmarks() {
+        const peak = new THREE.Mesh(
+          new THREE.ConeGeometry(18, 22, 7),
+          new THREE.MeshStandardMaterial({ color: 0x5c677d, roughness: 0.85 })
+        );
+        peak.position.set(78, 11, -78);
+        worldGroup.add(peak);
+
+        const pier = new THREE.Mesh(
+          new THREE.BoxGeometry(28, 1.5, 8),
+          new THREE.MeshStandardMaterial({ color: 0x6c757d })
+        );
+        pier.position.set(-78, 0.8, 82);
+        worldGroup.add(pier);
+
+        const onsenPool = new THREE.Mesh(
+          new THREE.CylinderGeometry(7, 8, 1.6, 16),
+          new THREE.MeshStandardMaterial({ color: 0x48cae4, roughness: 0.2 })
+        );
+        onsenPool.position.set(76, 1.4, 78);
+        worldGroup.add(onsenPool);
+      }
+      buildEnvironmentLandmarks();
+
+      // Plots grid (7x7 = 49 plots across the unified world)
+      const plotsGroup = new THREE.Group();
+      worldGroup.add(plotsGroup);
+
+      const selectionRing = new THREE.Mesh(
+        new THREE.RingGeometry(5.3, 6.0, 4),
+        new THREE.MeshBasicMaterial({ color: 0xffd166, side: THREE.DoubleSide })
+      );
+      selectionRing.rotation.x = -Math.PI / 2;
+      selectionRing.position.y = 0.4;
+      scene.add(selectionRing);
+
+      // Moving train along a rail loop
+      const trainMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(4.2, 2.2, 1.8),
+        new THREE.MeshStandardMaterial({ color: 0xef476f })
+      );
+      trainMesh.position.set(0, 1.6, 0);
+      trainMesh.visible = false;
+      scene.add(trainMesh);
+
+      function initPlots() {
+        plotsGroup.clear();
+        plots = [];
+        let id = 1;
+        for (let gx = -3; gx <= 3; gx++) {
+          for (let gz = -3; gz <= 3; gz++) {
+            const x = gx * 22;
+            const z = gz * 22;
+            const zone = getZoneNameAt(x, z);
+            const price = getLandPriceAt(x, z);
+
+            const pad = new THREE.Mesh(
+              new THREE.BoxGeometry(11, 0.5, 11),
+              new THREE.MeshStandardMaterial({ color: 0x263242 })
+            );
+            pad.position.set(x, 0.35, z);
+            pad.userData.plotId = id;
+            plotsGroup.add(pad);
+
+            const bldgMesh = new THREE.Mesh(
+              new THREE.BoxGeometry(7.5, 1, 7.5),
+              new THREE.MeshStandardMaterial({ color: 0x8ecae6 })
+            );
+            bldgMesh.visible = false;
+            bldgMesh.userData.plotId = id;
+            plotsGroup.add(bldgMesh);
+
+            const hqMarker = new THREE.Mesh(
+              new THREE.OctahedronGeometry(1.6, 0),
+              new THREE.MeshStandardMaterial({ color: 0x06d6a0, emissive: 0x06d6a0, emissiveIntensity: 0.35 })
+            );
+            hqMarker.visible = false;
+            plotsGroup.add(hqMarker);
+
+            const railMesh = new THREE.Mesh(
+              new THREE.BoxGeometry(11.5, 0.25, 1.2),
+              new THREE.MeshStandardMaterial({ color: 0xcbd5e1 })
+            );
+            railMesh.position.set(x, 0.65, z);
+            railMesh.visible = false;
+            plotsGroup.add(railMesh);
+
+            plots.push({
+              id,
+              code: `区画-${id} (${zone})`,
+              zone,
+              x,
+              z,
+              landPrice: price,
+              owner: false,
+              buildingType: null,
+              businessLine: null,
+              equipName: null,
+              equipValue: 0,
+              hasRail: false,
+              underConstructionDays: 0,
+              padMesh: pad,
+              bldgMesh,
+              hqMarker,
+              railMesh
+            });
+            id++;
+          }
+        }
+        selectedPlotId = 25; // center plot
+        updateSelectionRing();
+      }
+
+      function getSelectedPlot() {
+        return plots.find(p => p.id === selectedPlotId) || plots[0];
+      }
+
+      function updateSelectionRing() {
+        const p = getSelectedPlot();
+        if (!p) return;
+        selectionRing.position.set(p.x, 1.0, p.z);
+        renderPlotInspector();
+      }
+
+      function syncPlotMeshes() {
+        for (const p of plots) {
+          if (!p.owner) {
+            p.padMesh.material.color.setHex(0x263242);
+          } else if (state.hqPlotId === p.id) {
+            p.padMesh.material.color.setHex(0x06d6a0);
+          } else {
+            p.padMesh.material.color.setHex(0x3d5a80);
+          }
+
+          if (p.buildingType) {
+            const spec = BUILDING_SPECS[p.buildingType] || { height: 6, color: 0x8ecae6 };
+            const h = p.underConstructionDays > 0 ? Math.max(1.5, spec.height * 0.35) : spec.height;
+            p.bldgMesh.geometry.dispose();
+            p.bldgMesh.geometry = new THREE.BoxGeometry(7.5, h, 7.5);
+            p.bldgMesh.material.color.setHex(p.underConstructionDays > 0 ? 0xadb5bd : spec.color);
+            p.bldgMesh.position.set(p.x, 0.6 + h / 2, p.z);
+            p.bldgMesh.visible = true;
+          } else {
+            p.bldgMesh.visible = false;
+          }
+
+          p.hqMarker.visible = (state.hqPlotId === p.id);
+          if (p.hqMarker.visible) {
+            const spec = BUILDING_SPECS[p.buildingType] || { height: 6 };
+            const topY = p.buildingType ? (1.2 + spec.height + 2.2) : 3.2;
+            p.hqMarker.position.set(p.x, topY, p.z);
+          }
+
+          p.railMesh.visible = !!p.hasRail;
+        }
+        const anyRail = plots.some(p => p.hasRail);
+        trainMesh.visible = anyRail && state.status === "営業中";
+      }
+
+      // Camera & Pointer Controls (Swipe/Drag rotate, Right-drag/WASD pan, Wheel zoom, Click select)
+      let isDragging = false;
+      let dragButton = 0;
+      let prevX = 0;
+      let prevY = 0;
+      let pointerDownPos = { x: 0, y: 0 };
+      let camYaw = 0;
+      let camPitch = 0.65;
+      let camDist = 56;
+      const camTarget = new THREE.Vector3(0, 0, 0);
+
+      function updateCameraTransform() {
+        const clampedPitch = Math.max(0.18, Math.min(1.38, camPitch));
+        const clampedDist = Math.max(14, Math.min(180, camDist));
+        const cx = camTarget.x + Math.sin(camYaw) * Math.cos(clampedPitch) * clampedDist;
+        const cy = camTarget.y + Math.sin(clampedPitch) * clampedDist;
+        const cz = camTarget.z + Math.cos(camYaw) * Math.cos(clampedPitch) * clampedDist;
+        camera.position.set(cx, cy, cz);
+        camera.lookAt(camTarget);
+      }
+
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+
+      renderer.domElement.addEventListener("pointerdown", (e) => {
+        isDragging = true;
+        dragButton = e.button;
+        prevX = e.clientX;
+        prevY = e.clientY;
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevX;
+        const dy = e.clientY - prevY;
+        prevX = e.clientX;
+        prevY = e.clientY;
+
+        if (dragButton === 2 || e.shiftKey) {
+          const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+          const forward = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+          camTarget.addScaledVector(right, -dx * 0.14);
+          camTarget.addScaledVector(forward, dy * 0.14);
+        } else {
+          camYaw -= dx * 0.008;
+          camPitch += dy * 0.008;
+        }
+        updateCameraTransform();
+      });
+
+      window.addEventListener("pointerup", (e) => {
+        if (!isDragging) return;
+        const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        isDragging = false;
+        if (moved < 6 && e.button === 0) {
+          const rect = renderer.domElement.getBoundingClientRect();
+          pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          raycaster.setFromCamera(pointerNDC, camera);
+          const targets = plots.flatMap(p => [p.padMesh, p.bldgMesh]);
+          const hits = raycaster.intersectObjects(targets, false);
+          if (hits.length > 0 && hits[0].object.userData.plotId) {
+            selectedPlotId = hits[0].object.userData.plotId;
+            missionLog("SELECT", `区画選択 -> ${getSelectedPlot().code}`);
+            updateSelectionRing();
+          }
+        }
+      });
+
+      renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
+      renderer.domElement.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        camDist += e.deltaY * 0.04;
+        updateCameraTransform();
+      }, { passive: false });
+
+      const keysDown = new Set();
+      window.addEventListener("keydown", (e) => keysDown.add(e.key.toLowerCase()));
+      window.addEventListener("keyup", (e) => keysDown.delete(e.key.toLowerCase()));
+
+      // UI Rendering & Actions
+      function canOperate() {
+        if (state.status !== "営業中") {
+          missionLog("BLOCK", `現在のステータス(${state.status})では通常営業操作ができません。新規スタートを押してください。`);
+          return false;
+        }
+        return true;
+      }
+
+      function renderHUD() {
+        const diff = DIFFICULTIES[state.difficulty];
+        const totalWage = state.staff.reduce((sum, m) => sum + m.wage, 0);
+        const hqPlot = plots.find(p => p.id === state.hqPlotId);
+
+        document.getElementById("statPlayerName").textContent = state.playerName;
+        document.getElementById("statDayStatus").textContent = `${state.day}日目 / ${state.status}`;
+        document.getElementById("statCash").textContent = yen(state.cash);
+        document.getElementById("statLoanAuth").textContent = `${yen(state.loan)} / ${state.permitted ? "許可済" : "未許可"}`;
+        document.getElementById("statStaff").textContent = `${state.staff.length}名 / ${yen(totalWage)}/日`;
+        document.getElementById("statHq").textContent = hqPlot ? hqPlot.code : "未設定";
+
+        document.getElementById("warehouseInfo").textContent =
+          `保管枠: ${state.warehouseItems.length} / ${state.warehouseCapacity}（金利${Math.round(diff.interest * 1000)/10}%/日）`;
+
+        const staffListEl = document.getElementById("staffList");
+        staffListEl.innerHTML = "";
+        state.staff.forEach(m => {
+          const div = document.createElement("div");
+          div.className = "list-item";
+          div.innerHTML = `<b>${m.name}</b>（${m.role}） - 日給 ${yen(m.wage)} <button data-fire="${m.id}" style="float:right;padding:2px 6px;">解雇</button>`;
+          div.querySelector("button").addEventListener("click", () => {
+            if (!canOperate()) return;
+            state.staff = state.staff.filter(x => x.id !== m.id);
+            missionLog("STAFF", `${m.name}（${m.role}）を解雇 -> 雇用人数=${state.staff.length}名`);
+            renderHUD();
+          });
+          staffListEl.appendChild(div);
+        });
+
+        const whListEl = document.getElementById("warehouseList");
+        whListEl.innerHTML = state.warehouseItems.length === 0 ? `<div class="small">保管中の設備はありません。</div>` : "";
+        state.warehouseItems.forEach((item, idx) => {
+          const div = document.createElement("div");
+          div.className = "list-item";
+          div.innerHTML = `${item.name}（評価額 ${yen(item.value)}） <button data-sellwh="${idx}" style="float:right;padding:2px 6px;">売却</button>`;
+          div.querySelector("button").addEventListener("click", () => {
+            if (!canOperate()) return;
+            const [sold] = state.warehouseItems.splice(idx, 1);
+            const prevCash = state.cash;
+            state.cash += sold.value;
+            missionLog("WAREHOUSE_SELL", `倉庫設備「${sold.name}」を売却 -> 所持金 ${yen(prevCash)} => ${yen(state.cash)}`);
+            renderHUD();
+          });
+          whListEl.appendChild(div);
+        });
+
+        const ownedEl = document.getElementById("ownedPlotsList");
+        const myPlots = plots.filter(p => p.owner);
+        ownedEl.innerHTML = myPlots.length === 0 ? `<div class="small">まだ保有区画はありません。土地を購入してください。</div>` : "";
+        myPlots.forEach(p => {
+          const isHq = state.hqPlotId === p.id;
+          const div = document.createElement("div");
+          div.className = "list-item";
+          div.innerHTML = `
+            <b>${p.code}</b>${isHq ? `<span class="hq-badge">本社</span>` : ""}<br/>
+            建物: ${p.buildingType || "更地"} ／ 事業中身: ${p.businessLine || "未設定"} ／ レール: ${p.hasRail ? "敷設済" : "なし"}<br/>
+            <button data-focus="${p.id}" style="margin-top:4px;padding:2px 6px;">視点移動</button>
+            <button data-makehq="${p.id}" style="margin-top:4px;padding:2px 6px;">本社に設定</button>
+          `;
+          div.querySelector(`[data-focus="${p.id}"]`).addEventListener("click", () => {
+            selectedPlotId = p.id;
+            camTarget.set(p.x, 0, p.z);
+            updateCameraTransform();
+            updateSelectionRing();
+            missionLog("CAMERA", `視点移動 -> ${p.code}`);
+          });
+          div.querySelector(`[data-makehq="${p.id}"]`).addEventListener("click", () => {
+            setHeadquarters(p.id);
+          });
+          ownedEl.appendChild(div);
+        });
+
+        renderPlotInspector();
+        syncPlotMeshes();
+      }
+
+      function renderPlotInspector() {
+        const p = getSelectedPlot();
+        if (!p) return;
+        const isHq = state.hqPlotId === p.id;
+        document.getElementById("selectedPlotInfo").innerHTML =
+          `<b>${p.code}</b> ${isHq ? `<span class="hq-badge">本社</span>` : ""}<br/>` +
+          `地価: <b>${yen(p.landPrice)}</b> ／ 所有: <b>${p.owner ? "自社保有" : "未購入"}</b><br/>` +
+          `建物: <b>${p.buildingType || "なし"}</b>${p.underConstructionDays > 0 ? `（工事残り${p.underConstructionDays}日）` : ""}<br/>` +
+          `事業中身: <b>${p.businessLine || "なし"}</b> ／ 設備: <b>${p.equipName || "なし"}</b> ／ レール: <b>${p.hasRail ? "あり" : "なし"}</b>`;
+      }
+
+      function setHeadquarters(plotId) {
+        if (!canOperate()) return;
+        const target = plots.find(p => p.id === plotId);
+        if (!target || !target.owner) {
+          missionLog("HQ_ERR", "自社保有の区画のみ本社に設定できます。");
+          return;
+        }
+        const noticeCost = 300000;
+        if (state.cash < noticeCost) {
+          missionLog("HQ_ERR", `本社移転届出の手数料(${yen(noticeCost)})が不足しています。`);
+          return;
+        }
+        const prevCash = state.cash;
+        const prevHq = state.hqPlotId;
+        state.cash -= noticeCost;
+        state.hqPlotId = target.id;
+        missionLog("HQ_TRANSFER", `本社移転＆国へ届出完了 -> 本社 ${prevHq || "なし"} => ${target.code}（届出費 ${yen(noticeCost)}：所持金 ${yen(prevCash)} => ${yen(state.cash)}）`);
+        renderHUD();
+      }
+
+      // Event Listeners
+      document.getElementById("startViewSelect").addEventListener("change", (e) => {
+        const v = START_VIEWS[e.target.value];
+        if (v) {
+          camTarget.set(v.tx, 0, v.tz);
+          camera.position.set(v.x, 32, v.z);
+          updateCameraTransform();
+          missionLog("VIEW", `初期カメラ視点変更 -> ${v.name}`);
+        }
+      });
+
+      document.getElementById("resetGameBtn").addEventListener("click", () => {
+        state = createInitialState();
+        initPlots();
+        renderHUD();
+      });
+
+      document.getElementById("changeNameBtn").addEventListener("click", () => {
+        const val = document.getElementById("nameInput").value.trim();
+        if (!val) return;
+        const prev = state.playerName;
+        state.playerName = val;
+        document.getElementById("nameInput").value = "";
+        missionLog("NAME_CHANGE", `代表者名変更 -> "${prev}" => "${state.playerName}"`);
+        renderHUD();
+      });
+
+      document.getElementById("changeJobBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        const prev = state.job;
+        state.job = document.getElementById("jobSelect").value;
+        missionLog("JOB_CHANGE", `職種変更 -> "${prev}" => "${state.job}"`);
+        renderHUD();
+      });
+
+      document.getElementById("applyPermitBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        if (state.permitted) {
+          missionLog("PERMIT", "すでに国の起業・事業審査は許可済みです。");
+          return;
+        }
+        const cost = DIFFICULTIES[state.difficulty].permitCost;
+        if (state.cash < cost) {
+          missionLog("PERMIT_FAIL", `審査手数料(${yen(cost)})が足りません。所持金=${yen(state.cash)}`);
+          return;
+        }
+        const prevCash = state.cash;
+        state.cash -= cost;
+        state.permitted = true;
+        missionLog("PERMIT_OK", `国への起業・事業審査に合格！ -> 手数料 ${yen(cost)}（所持金 ${yen(prevCash)} => ${yen(state.cash)}）`);
+        renderHUD();
+      });
+
+      document.getElementById("workSideBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        const earn = 120000;
+        const prevCash = state.cash;
+        state.cash += earn;
+        missionLog("WORK_EARN", `「${state.job}」として現場・副業で稼働 -> 所持金 ${yen(prevCash)} => ${yen(state.cash)} (+${yen(earn)})`);
+        renderHUD();
+      });
+
+      document.getElementById("borrowLoanBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        const diff = DIFFICULTIES[state.difficulty];
+        const amt = 2000000;
+        if (state.loan + amt > diff.loanLimit) {
+          missionLog("LOAN_DENIED", `融資上限(${yen(diff.loanLimit)})を超えるため借入できません。`);
+          return;
+        }
+        const prevCash = state.cash;
+        const prevLoan = state.loan;
+        state.cash += amt;
+        state.loan += amt;
+        missionLog("LOAN_BORROW", `銀行融資実行 -> 所持金 ${yen(prevCash)} => ${yen(state.cash)}, 借入残高 ${yen(prevLoan)} => ${yen(state.loan)}`);
+        renderHUD();
+      });
+
+      document.getElementById("repayLoanBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        const pay = Math.min(1000000, state.loan, state.cash);
+        if (pay <= 0) {
+          missionLog("LOAN_REPAY", "返済可能な残高または所持金がありません。");
+          return;
+        }
+        const prevCash = state.cash;
+        const prevLoan = state.loan;
+        state.cash -= pay;
+        state.loan -= pay;
+        missionLog("LOAN_REPAY", `借入返済 -> 所持金 ${yen(prevCash)} => ${yen(state.cash)}, 借入残高 ${yen(prevLoan)} => ${yen(state.loan)}`);
+        renderHUD();
+      });
+
+      document.getElementById("hireBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        const role = document.getElementById("hireRoleSelect").value;
+        const wage = STAFF_RATES[role];
+        const nextId = state.staff.length ? Math.max(...state.staff.map(x => x.id)) + 1 : 1;
+        const member = { id: nextId, name: `スタッフ${nextId}`, role, wage };
+        state.staff.push(member);
+        missionLog("HIRE", `新規採用 -> ${member.name}（${role}, 日給${yen(wage)}）在籍=${state.staff.length}名`);
+        renderHUD();
+      });
+
+      document.getElementById("buyWarehouseBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        const cost = 1500000;
+        if (state.cash < cost) {
+          missionLog("WAREHOUSE_ERR", `倉庫枠購入資金(${yen(cost)})が不足しています。`);
+          return;
+        }
+        const prevCash = state.cash;
+        const prevCap = state.warehouseCapacity;
+        state.cash -= cost;
+        state.warehouseCapacity += 10;
+        missionLog("WAREHOUSE_BUY", `倉庫枠追加 -> 容量 ${prevCap} => ${state.warehouseCapacity}（所持金 ${yen(prevCash)} => ${yen(state.cash)}）`);
+        renderHUD();
+      });
+
+      document.getElementById("buyPlotBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        const p = getSelectedPlot();
+        if (p.owner) {
+          missionLog("LAND_ERR", `${p.code} はすでに購入済みです。`);
+          return;
+        }
+        if (state.cash < p.landPrice) {
+          missionLog("LAND_ERR", `${p.code} の購入資金(${yen(p.landPrice)})が不足しています。所持金=${yen(state.cash)}`);
+          return;
+        }
+        const prevCash = state.cash;
+        state.cash -= p.landPrice;
+        p.owner = true;
+        if (!state.hqPlotId) {
+          state.hqPlotId = p.id;
+          missionLog("HQ_AUTO", `最初の保有区画 ${p.code} を暫定本社に設定しました。`);
+        }
+        missionLog("LAND_BUY", `土地購入 -> ${p.code}（所持金 ${yen(prevCash)} => ${yen(state.cash)}）`);
+        renderHUD();
+      });
+
+      document.getElementById("setHqBtn").addEventListener("click", () => {
+        setHeadquarters(getSelectedPlot().id);
+      });
+
+      document.getElementById("constructBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        if (!state.permitted) {
+          missionLog("BUILD_ERR", "先に「国へ起業・事業審査を申請」して許可を取得してください。");
+          return;
+        }
+        const p = getSelectedPlot();
+        if (!p.owner) {
+          missionLog("BUILD_ERR", "未購入の土地には建てられません。先に土地を購入してください。");
+          return;
+        }
+        const bType = document.getElementById("buildTypeSelect").value;
+        const method = document.getElementById("buildMethodSelect").value;
+        const spec = BUILDING_SPECS[bType];
+        const cost = method === "self" ? Math.round(spec.cost * 0.7) : spec.cost;
+
+        if (state.cash < cost) {
+          missionLog("BUILD_ERR", `建設費(${yen(cost)})が不足しています。所持金=${yen(state.cash)}`);
+          return;
+        }
+        const prevCash = state.cash;
+        state.cash -= cost;
+        p.buildingType = bType;
+        p.businessLine = bType;
+        p.equipName = spec.equip;
+        p.equipValue = spec.equipVal;
+        p.underConstructionDays = method === "self" ? 3 : 0;
+
+        missionLog(
+          "CONSTRUCT",
+          `${p.code} に「${bType}」を${method === "self" ? "自前建設(3日)" : "外注建設(即完了)"} -> 所持金 ${yen(prevCash)} => ${yen(state.cash)}`
+        );
+        renderHUD();
+      });
+
+      document.getElementById("buildRailBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        const p = getSelectedPlot();
+        if (p.hasRail) {
+          missionLog("RAIL_ERR", `${p.code} にはすでにレールが敷設されています。`);
+          return;
+        }
+        const cost = 1200000;
+        if (state.cash < cost) {
+          missionLog("RAIL_ERR", `レール敷設費(${yen(cost)})が不足しています。所持金=${yen(state.cash)}`);
+          return;
+        }
+        const prevCash = state.cash;
+        state.cash -= cost;
+        p.hasRail = true;
+        missionLog("RAIL_BUILD", `${p.code} にレール敷設完了 -> 所持金 ${yen(prevCash)} => ${yen(state.cash)}`);
+        renderHUD();
+      });
+
+      function switchBusinessLine(mode) {
+        if (!canOperate()) return;
+        const p = getSelectedPlot();
+        if (!p.owner || !p.buildingType) {
+          missionLog("SWITCH_ERR", "建物がある自社区画を選択してください。");
+          return;
+        }
+        const newLine = document.getElementById("switchBizSelect").value;
+        const prevLine = p.businessLine;
+        const prevCash = state.cash;
+
+        if (p.equipName) {
+          if (mode === "store") {
+            if (state.warehouseItems.length >= state.warehouseCapacity) {
+              missionLog("SWITCH_ERR", `倉庫空き枠がありません(${state.warehouseItems.length}/${state.warehouseCapacity})。倉庫枠を追加するか売却を選んでください。`);
+              return;
+            }
+            state.warehouseItems.push({ name: p.equipName, value: p.equipValue });
+            missionLog("EQUIP_STORE", `旧設備「${p.equipName}」を倉庫へ格納 -> 倉庫使用 ${state.warehouseItems.length}/${state.warehouseCapacity}`);
+          } else if (mode === "sell") {
+            state.cash += p.equipValue;
+            missionLog("EQUIP_SELL", `旧設備「${p.equipName}」を売却 -> 所持金 ${yen(prevCash)} => ${yen(state.cash)} (+${yen(p.equipValue)})`);
+          }
+        }
+
+        p.businessLine = newLine;
+        p.equipName = `${newLine}用ユニット`;
+        p.equipValue = 2500000;
+        missionLog("BIZ_SWITCH", `${p.code} の中身を変更 -> "${prevLine || "未設定"}" => "${newLine}"`);
+        renderHUD();
+      }
+
+      document.getElementById("storeEquipBtn").addEventListener("click", () => switchBusinessLine("store"));
+      document.getElementById("sellEquipBtn").addEventListener("click", () => switchBusinessLine("sell"));
+
+      document.getElementById("bankruptcyBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        const prevCash = state.cash;
+        state.cash = 0;
+        state.loan = 0;
+        state.status = "任意倒産（清算完了）";
+        missionLog("BANKRUPTCY", `任意倒産を実行しました -> 所持金 ${yen(prevCash)} => ¥0, ステータス=${state.status}`);
+        renderHUD();
+      });
+
+      document.getElementById("nightEscapeBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        const prevLoan = state.loan;
+        state.loan = 0;
+        state.status = "夜間逃亡中（追手警戒・拠点凍結）";
+        missionLog("NIGHT_ESCAPE", `夜間逃亡を実行！借金 ${yen(prevLoan)} => ¥0（名義凍結・追手警戒中）`);
+        renderHUD();
+      });
+
+      document.getElementById("abroadEscapeBtn").addEventListener("click", () => {
+        if (!canOperate()) return;
+        const cost = 500000;
+        const prevCash = state.cash;
+        const prevLoan = state.loan;
+        state.cash = Math.max(0, state.cash - cost);
+        state.loan = 0;
+        state.status = "国外逃亡中（海外潜伏）";
+        missionLog("ABROAD_ESCAPE", `国外逃亡を実行！所持金 ${yen(prevCash)} => ${yen(state.cash)}, 借金 ${yen(prevLoan)} => ¥0`);
+        renderHUD();
+      });
+
+      function advanceOneDay() {
+        if (state.status !== "営業中") {
+          missionLog("DAY_SKIP", `現在のステータス(${state.status})のため日次営業は停止中です。`);
+          return;
+        }
+        const diff = DIFFICULTIES[state.difficulty];
+        const prevDay = state.day;
+        const prevCash = state.cash;
+        const prevLoan = state.loan;
+
+        state.day += 1;
+
+        let dailyIncome = 0;
+        for (const p of plots) {
+          if (!p.owner || !p.buildingType) continue;
+          if (p.underConstructionDays > 0) {
+            p.underConstructionDays -= 1;
+            if (p.underConstructionDays === 0) {
+              missionLog("BUILD_DONE", `${p.code} の「${p.buildingType}」自前建設が完了しました！`);
+            }
+            continue;
+          }
+          const spec = BUILDING_SPECS[p.buildingType];
+          if (spec && spec.dailyRev > 0) {
+            dailyIncome += spec.dailyRev + (p.hasRail ? 250000 : 0);
+          }
+        }
+
+        const totalWage = state.staff.reduce((sum, m) => sum + m.wage, 0);
+        const interestCost = Math.round(state.loan * diff.interest);
+        const net = dailyIncome - totalWage - interestCost;
+
+        state.cash += net;
+        if (state.loan > 0) {
+          state.loan += interestCost;
+        }
+
+        missionLog(
+          "DAY_TICK",
+          `日数 ${prevDay} => ${state.day}日 | 日次売上+${yen(dailyIncome)} - 人件費${yen(totalWage)} - 利子${yen(interestCost)} = 純増減 ${net >= 0 ? "+" : ""}${yen(net)} | 所持金 ${yen(prevCash)} => ${yen(state.cash)} | 借入 ${yen(prevLoan)} => ${yen(state.loan)}`
+        );
+
+        if (state.cash < -3000000) {
+          state.status = "資金ショート倒産";
+          missionLog("GAMEOVER", `資金ショートにより倒産しました（所持金 ${yen(state.cash)}）。任意倒産・夜間逃亡・国外逃亡または新規スタートを選択可能です。`);
+        }
+
+        renderHUD();
+      }
+
+      document.getElementById("tickDayBtn").addEventListener("click", advanceOneDay);
+
+      // Animation loop
+      let trainT = 0;
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+
+        const moveSpeed = 35 * dt;
+        const forward = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+        const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+        let movedByKey = false;
+        if (keysDown.has("w") || keysDown.has("arrowup")) { camTarget.addScaledVector(forward, moveSpeed); movedByKey = true; }
+        if (keysDown.has("s") || keysDown.has("arrowdown")) { camTarget.addScaledVector(forward, -moveSpeed); movedByKey = true; }
+        if (keysDown.has("d") || keysDown.has("arrowright")) { camTarget.addScaledVector(right, moveSpeed); movedByKey = true; }
+        if (keysDown.has("a") || keysDown.has("arrowleft")) { camTarget.addScaledVector(right, -moveSpeed); movedByKey = true; }
+        if (movedByKey) updateCameraTransform();
+
+        if (trainMesh.visible) {
+          trainT += dt * 0.45;
+          const rx = Math.cos(trainT) * 66;
+          const rz = Math.sin(trainT) * 66;
+          trainMesh.position.set(rx, 1.6, rz);
+          trainMesh.rotation.y = -trainT;
+        }
+
+        for (const p of plots) {
+          if (p.hqMarker.visible) {
+            p.hqMarker.rotation.y += dt * 1.8;
+          }
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener("resize", () => {
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+      });
+
+      container.appendChild(renderer.domElement);
+      state = createInitialState();
+      initPlots();
+      updateCameraTransform();
+      renderHUD();
+      animate();
+    })();
+  </script>
+</body>
+</html>
